@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { demoEnabled, supabase } from "./supabase";
-import { seedDemo } from "./demo";
-import type { Data, Level, Course } from "./types";
+import { readDemo } from "./demo";
+import type { Level, Course } from "./types";
 import { errorMessage } from "./utils";
 export interface PackOffer {
   id: string;
@@ -131,13 +131,7 @@ export function checkoutJourney(): Journey | null {
     : null;
 }
 export function demoCatalog(j: Journey, offset = 0): Catalog {
-  let d: Data = seedDemo();
-  try {
-    const raw = sessionStorage.getItem("kf-demo-v1");
-    if (raw) d = JSON.parse(raw);
-  } catch {
-    /* isolated fixtures */
-  }
+  const d = readDemo();
   const subjects = d.class_subjects
     .filter(
       (cs) =>

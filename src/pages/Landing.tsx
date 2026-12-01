@@ -143,7 +143,7 @@ export default function Landing() {
             UNE MATIÈRE.
             <br className="mobile-only" /> MILLE DÉCOUVERTES.
           </h2>
-          <p>De la 1ère année collège à la 3ème année lycée.</p>
+          <p>De la 1ère année collège à la 2ème année bac.</p>
           <div className="landing-subjects">
             {[
               [Calculator, "Mathématiques", "mint"],

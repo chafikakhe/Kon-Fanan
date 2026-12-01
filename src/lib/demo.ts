@@ -12,6 +12,37 @@ export const demoID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const uid = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
+const lyceeLabelChanges = [
+  { code: "N4", previous: "1ère année lycée", label: "Tronc commun" },
+  { code: "N5", previous: "2ème année lycée", label: "1ère année bac" },
+  { code: "N6", previous: "3ème année lycée", label: "2ème année bac" },
+];
+
+function refreshDemoLevelLabels(levels: Data["levels"]) {
+  return levels.map((level) => {
+    const change = lyceeLabelChanges.find(
+      ({ code, previous }) => code === level.code && previous === level.label,
+    );
+    return change ? { ...level, label: change.label } : level;
+  });
+}
+
+export function readDemo(): Data {
+  try {
+    const raw = sessionStorage.getItem("kf-demo-v1");
+    if (!raw) return seedDemo();
+    const saved = JSON.parse(raw) as Partial<Data>;
+    return {
+      ...emptyData(),
+      ...saved,
+      levels: refreshDemoLevelLabels(saved.levels ?? []),
+      pack_offers: saved.pack_offers ?? seedDemo().pack_offers,
+    };
+  } catch {
+    return seedDemo();
+  }
+}
+
 export function seedDemo(): Data {
   const d = emptyData();
   d.pack_offers = [1, 2, 3].map((n, i) => ({
@@ -68,9 +99,7 @@ export function seedDemo(): Data {
     "1ère année collège",
     "2ème année collège",
     "3ème année collège",
-    "1ère année lycée",
-    "2ème année lycée",
-    "3ème année lycée",
+    ...lyceeLabelChanges.map(({ label }) => label),
   ].map((label, i) => ({
     id: demoID(30 + i),
     code: `N${i + 1}`,

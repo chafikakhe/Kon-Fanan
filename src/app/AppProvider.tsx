@@ -15,27 +15,13 @@ import {
   getDemoFile,
   deleteDemoFile,
 } from "../lib/supabase";
-import { seedDemo, demoUser, scopeDemo, demoMutate } from "../lib/demo";
+import { readDemo, demoUser, scopeDemo, demoMutate } from "../lib/demo";
 import { errorMessage } from "../lib/utils";
 import { Context } from "./context";
 export function useApp() {
   const c = useContext(Context);
   if (!c) throw Error("AppProvider missing");
   return c;
-}
-function readDemo(): Data {
-  try {
-    const s = sessionStorage.getItem("kf-demo-v1");
-    return s
-      ? {
-          ...emptyData(),
-          ...JSON.parse(s),
-          pack_offers: JSON.parse(s).pack_offers || seedDemo().pack_offers,
-        }
-      : seedDemo();
-  } catch {
-    return seedDemo();
-  }
 }
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Data>(emptyData),

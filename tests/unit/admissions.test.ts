@@ -93,7 +93,7 @@ describe("Admissions et inscriptions via les packs", () => {
   });
   it("affiche le niveau du pack et conserve la vraie classe pour les anciennes admissions", () => {
     const data = fixture();
-    data.levels = [{ id: "level", label: "3ème année lycée" } as any];
+    data.levels = [{ id: "level", label: "2ème année bac" } as any];
     data.classes = [
       { id: "class", name: "Classe A", level_id: "level" } as any,
     ];
@@ -112,7 +112,7 @@ describe("Admissions et inscriptions via les packs", () => {
         data,
         rows.find((r) => r.kind === "pack")!,
       ),
-    ).toBe("3ème année lycée");
+    ).toBe("2ème année bac");
     expect(
       admissionDestination(
         data,
