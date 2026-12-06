@@ -1,0 +1,189 @@
+[
+  {
+    "level": "N4",
+    "label": "Sciences",
+    "subjects": [
+      "Mathématiques (BIOF)",
+      "Physique et chimie (BIOF)",
+      "Sciences de la vie et de la Terre (SVT)",
+      "Arabe",
+      "Français"
+    ]
+  },
+  {
+    "level": "N4",
+    "label": "Lettres et sciences humaines",
+    "subjects": [
+      "Français"
+    ]
+  },
+  {
+    "level": "N5",
+    "label": "Sciences mathématiques",
+    "subjects": [
+      "Mathématiques (BIOF)",
+      "Physique et chimie (BIOF)",
+      "Sciences de la vie et de la Terre (SVT) (BIOF)",
+      "Arabe",
+      "Français",
+      "Histoire-Géographie",
+      "Éducation islamique"
+    ]
+  },
+  {
+    "level": "N5",
+    "label": "Sciences expérimentales",
+    "subjects": [
+      "Arabe",
+      "Français",
+      "Histoire-Géographie",
+      "Éducation islamique",
+      "Mathématiques (BIOF)",
+      "Physique et chimie (BIOF)",
+      "Sciences de la vie et de la Terre (SVT)"
+    ]
+  },
+  {
+    "level": "N5",
+    "label": "Sciences et technologies électriques",
+    "subjects": [
+      "Arabe",
+      "Français",
+      "Histoire-Géographie",
+      "Éducation islamique",
+      "Mathématiques (BIOF)",
+      "Physique et chimie (BIOF)"
+    ]
+  },
+  {
+    "level": "N5",
+    "label": "Sciences économiques et gestion",
+    "subjects": [
+      "Arabe",
+      "Français",
+      "Histoire-Géographie",
+      "Éducation islamique",
+      "Économie et organisation administrative des entreprises",
+      "Comptabilité et mathématiques financières",
+      "Économie générale et statistiques"
+    ]
+  },
+  {
+    "level": "N5",
+    "label": "Lettres et sciences humaines",
+    "subjects": [
+      "Mathématiques",
+      "Français",
+      "Éducation islamique"
+    ]
+  },
+  {
+    "level": "N6",
+    "label": "Sciences mathématiques A",
+    "subjects": [
+      "Mathématiques (BIOF)",
+      "Physique et chimie (BIOF)",
+      "Sciences de la vie et de la Terre (SVT) (BIOF)",
+      "Anglais",
+      "Philosophie"
+    ]
+  },
+  {
+    "level": "N6",
+    "label": "Sciences mathématiques B",
+    "subjects": [
+      "Mathématiques (BIOF)",
+      "Physique et chimie (BIOF)",
+      "Anglais",
+      "Philosophie"
+    ]
+  },
+  {
+    "level": "N6",
+    "label": "Sciences physiques",
+    "subjects": [
+      "Anglais",
+      "Philosophie",
+      "Mathématiques (BIOF)",
+      "Physique et chimie (BIOF)",
+      "Sciences de la vie et de la Terre (SVT) (BIOF)"
+    ]
+  },
+  {
+    "level": "N6",
+    "label": "Sciences de la vie et de la Terre (SVT)",
+    "subjects": [
+      "Anglais",
+      "Philosophie",
+      "Mathématiques (BIOF)",
+      "Physique et chimie (BIOF)",
+      "Sciences de la vie et de la Terre (SVT) (BIOF)"
+    ]
+  },
+  {
+    "level": "N6",
+    "label": "Sciences et technologies électriques",
+    "subjects": [
+      "Anglais",
+      "Philosophie",
+      "Mathématiques (BIOF)",
+      "Physique et chimie (BIOF)"
+    ]
+  },
+  {
+    "level": "N6",
+    "label": "Sciences et technologies mécaniques",
+    "subjects": [
+      "Anglais",
+      "Philosophie",
+      "Mathématiques (BIOF)",
+      "Physique et chimie (BIOF)"
+    ]
+  },
+  {
+    "level": "N6",
+    "label": "Sciences économiques",
+    "subjects": [
+      "Anglais",
+      "Philosophie",
+      "Mathématiques",
+      "Histoire-Géographie",
+      "Économie et organisation administrative des entreprises",
+      "Comptabilité et mathématiques financières",
+      "Économie générale et statistiques"
+    ]
+  },
+  {
+    "level": "N6",
+    "label": "Sciences de gestion comptable (SGC)",
+    "subjects": [
+      "Anglais",
+      "Philosophie",
+      "Mathématiques",
+      "Histoire-Géographie",
+      "Économie et organisation administrative des entreprises",
+      "Comptabilité et mathématiques financières",
+      "Économie générale et statistiques"
+    ]
+  },
+  {
+    "level": "N6",
+    "label": "Lettres",
+    "subjects": [
+      "Arabe",
+      "Anglais",
+      "Histoire-Géographie",
+      "Philosophie"
+    ]
+  },
+  {
+    "level": "N6",
+    "label": "Sciences humaines",
+    "subjects": [
+      "Arabe",
+      "Anglais",
+      "Histoire-Géographie",
+      "Philosophie"
+    ]
+  }
+]

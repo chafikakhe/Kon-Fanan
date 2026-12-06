@@ -19,6 +19,8 @@ test("Commencer et Connexion ouvrent le parcours pack, matières, compte", async
       page.getByRole("button", { name: "Choisir Pack 2", exact: true }),
     ).toBeEnabled();
     await page.goto("/");
+    if (width === 390)
+      await page.getByRole("button", { name: "Ouvrir le menu" }).click();
     await page
       .getByRole("navigation", { name: "Navigation principale" })
       .getByRole("link", { name: "Connexion" })

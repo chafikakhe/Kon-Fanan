@@ -92,9 +92,12 @@ export interface SubjectAccess {
   class_subject_id: string;
   status: string;
 }
-export interface Course {
-  id: string;
+export interface TeachingAudience {
   teaching_space_id: string;
+  additional_space_ids?: string[];
+}
+export interface Course extends TeachingAudience {
+  id: string;
   title: string;
   summary: string;
   chapter_label: string;
@@ -120,12 +123,12 @@ export interface Exercise {
   position: number;
   row_version: number;
 }
-export interface Competition {
+export interface Competition extends TeachingAudience {
   id: string;
-  teaching_space_id: string;
   kind: string;
   title: string;
   instructions: string;
+  rules?: string;
   opens_at: string;
   closes_at: string;
   max_score: number;
@@ -165,9 +168,8 @@ export interface Evaluation {
   published_at: string | null;
   row_version: number;
 }
-export interface Announcement {
+export interface Announcement extends TeachingAudience {
   id: string;
-  teaching_space_id: string;
   type: string;
   title: string;
   body: string;

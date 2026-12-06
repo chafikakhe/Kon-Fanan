@@ -1,3 +1,7 @@
+import {
+  TeachingGroups,
+  useTeachingGroups,
+} from "../components/TeachingGroups";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -36,6 +40,8 @@ import {
   Tabs,
 } from "../components/ui";
 import {
+  audienceClasses,
+  audienceIds,
   clockTime,
   date,
   initials,
@@ -106,7 +112,7 @@ export function Competitions() {
       </Panel>
       <div className="grid-2">
         {rows.slice((page - 1) * 8, page * 8).map((c) => {
-          const i = spaceInfo(data, c.teaching_space_id),
+          const i = spaceInfo(data, c),
             open =
               c.status === "published" &&
               Date.parse(c.opens_at) <= current &&
@@ -133,7 +139,7 @@ export function Competitions() {
               </div>
               <h2>{c.title}</h2>
               <p>
-                Avec {i.teacher?.display_name} · {i.schoolClass?.name}
+                Avec {i.teacher?.display_name} · {audienceClasses(data, c)}
               </p>
               <div className="competition-dates">
                 <span>
@@ -184,6 +190,7 @@ export function CompetitionEditor() {
     { id } = useParams(),
     navigate = useNavigate();
   const c = data.competitions.find((c) => c.id === id);
+  const groups = useTeachingGroups(c);
   if (id && !c) return <Unavailable />;
   return (
     <>
@@ -201,13 +208,14 @@ export function CompetitionEditor() {
               closes = localToISO(String(fd.get("closes")));
             if (Date.parse(opens) >= Date.parse(closes))
               throw Error("La clôture doit être postérieure à l’ouverture.");
-            let result = await mutate<Competition>("save_competition", {
+            const result = await mutate<Competition>("save_competition", {
               p_id: c?.id || null,
               p_expected_version: c?.row_version || null,
               p_data: {
                 title: fd.get("title"),
                 kind: fd.get("kind"),
-                teaching_space_id: fd.get("space"),
+                ...groups.payload(),
+                publish: fd.get("publish") === "on",
                 instructions: fd.get("instructions"),
                 rules: fd.get("rules"),
                 opens_at: opens,
@@ -216,11 +224,6 @@ export function CompetitionEditor() {
                 leaderboard_enabled: fd.get("leaderboard") === "on",
               },
             });
-            if (fd.get("publish") === "on")
-              result = await mutate("publish_competition", {
-                p_competition_id: result.id,
-                p_expected_version: result.row_version,
-              });
             notify("La compétition a été enregistrée.");
             navigate(`/prof/competitions/${result.id}`);
           }}
@@ -241,9 +244,7 @@ export function CompetitionEditor() {
                   maxLength={200}
                 />
               </Field>
-              <Field label="Groupe">
-                <SpaceSelect name="space" initial={c?.teaching_space_id} />
-              </Field>
+              <TeachingGroups selection={groups} />
               <Field label="Énoncé">
                 <textarea
                   rows={10}
@@ -267,6 +268,7 @@ export function CompetitionEditor() {
               <Field label="Règles de participation">
                 <textarea
                   name="rules"
+                  defaultValue={c?.rules}
                   rows={3}
                   placeholder="Travail personnel, justifications attendues…"
                 />
@@ -320,7 +322,7 @@ export function CompetitionEditor() {
                   type="checkbox"
                   defaultChecked={c?.leaderboard_enabled}
                 />
-                Activer le classement sous pseudonymes dans le groupe
+                Activer le classement des participants sous pseudonymes
               </label>
               <Notice>
                 Les participants remettent des photos ou un PDF. La correction
@@ -368,7 +370,7 @@ export function CompetitionDetail() {
         .catch((e) => setError(e.message));
   }, [c?.id, c?.results_published_at]);
   if (!c) return <Unavailable />;
-  const info = spaceInfo(data, c.teaching_space_id),
+  const info = spaceInfo(data, c),
     open =
       c.status === "published" &&
       Date.parse(c.opens_at) <= Date.now() &&
@@ -383,7 +385,7 @@ export function CompetitionDetail() {
       <PageHeader
         eyebrow={`${c.kind === "contest" ? "CONCOURS" : "CHALLENGE"} · ${info.subject?.label}`}
         title={c.title}
-        description={`${info.schoolClass?.name} · ${info.teacher?.display_name}`}
+        description={`${audienceClasses(data, c)} · ${info.teacher?.display_name}`}
         back={teacher ? "/prof/competitions" : "/etudiant/competitions"}
         action={
           teacher ? (
@@ -508,7 +510,7 @@ export function CompetitionDetail() {
             )}
           </Panel>
           {c.leaderboard_enabled && (
-            <Panel title="Classement du groupe">
+            <Panel title="Classement des participants">
               {leaderboard.map((row) => (
                 <div
                   className={`list-row ${row.is_me ? "my-ranking" : ""}`}
@@ -614,7 +616,7 @@ export function Announcements() {
       </Panel>
       <div className="announcement-feed">
         {rows.slice((page - 1) * 8, page * 8).map((a) => {
-          const info = spaceInfo(data, a.teaching_space_id),
+          const info = spaceInfo(data, a),
             m = data.meetings.find((m) => m.announcement_id === a.id);
           return (
             <Panel className="announcement-card" key={a.id}>
@@ -625,7 +627,7 @@ export function Announcements() {
                 <div>
                   <strong>{info.teacher?.display_name}</strong>
                   <small>
-                    {info.subject?.label} · {info.schoolClass?.name}
+                    {info.subject?.label} · {audienceClasses(data, a)}
                   </small>
                 </div>
                 <span>{date(a.published_at)}</span>
@@ -689,6 +691,7 @@ export function AnnouncementEditor() {
     { id } = useParams(),
     navigate = useNavigate();
   const a = data.announcements.find((a) => a.id === id);
+  const groups = useTeachingGroups(a);
   if (id && !a) return <Unavailable />;
   return (
     <>
@@ -701,20 +704,16 @@ export function AnnouncementEditor() {
         <AsyncForm
           onSubmit={async (f) => {
             const fd = new FormData(f);
-            const result = await mutate<Announcement>("save_announcement", {
+            await mutate<Announcement>("save_announcement", {
               p_id: a?.id || null,
               p_expected_version: a?.row_version || null,
               p_data: {
                 title: fd.get("title"),
                 body: fd.get("body"),
-                teaching_space_id: fd.get("space"),
+                ...groups.payload(),
+                publish: fd.get("publish") === "on",
               },
             });
-            if (fd.get("publish") === "on")
-              await mutate("publish_announcement", {
-                p_announcement_id: result.id,
-                p_expected_version: result.row_version,
-              });
             notify("L’annonce a été enregistrée.");
             navigate("/prof/annonces");
           }}
@@ -727,9 +726,7 @@ export function AnnouncementEditor() {
               maxLength={200}
             />
           </Field>
-          <Field label="Groupe destinataire">
-            <SpaceSelect name="space" initial={a?.teaching_space_id} />
-          </Field>
+          <TeachingGroups selection={groups} />
           <Field label="Message">
             <textarea
               name="body"
@@ -742,7 +739,7 @@ export function AnnouncementEditor() {
           {a && <Resources kind="announcement" id={a.id} editable />}
           <Notice>
             Ce message sera visible uniquement par les étudiants autorisés dans
-            la matière et la classe sélectionnées.
+            les groupes sélectionnés.
           </Notice>
           <label className="checkbox-row">
             <input name="publish" type="checkbox" />
@@ -757,39 +754,6 @@ export function AnnouncementEditor() {
         </AsyncForm>
       </Panel>
     </>
-  );
-}
-function SpaceSelect({
-  name,
-  initial,
-  disabled = false,
-}: {
-  name: string;
-  initial?: string;
-  disabled?: boolean;
-}) {
-  const { data } = useApp();
-  return (
-    <select
-      disabled={disabled}
-      name={name}
-      defaultValue={initial || data.teaching_spaces[0]?.id || ""}
-      required
-    >
-      <option value="" disabled>
-        Choisir un groupe
-      </option>
-      {data.teaching_spaces
-        .filter((s) => s.is_active)
-        .map((s) => {
-          const i = spaceInfo(data, s);
-          return (
-            <option key={s.id} value={s.id}>
-              {i.schoolClass?.name} · {i.subject?.label}
-            </option>
-          );
-        })}
-    </select>
   );
 }
 export function Sessions() {
@@ -844,7 +808,7 @@ export function Sessions() {
             const a = data.announcements.find(
                 (a) => a.id === m.announcement_id,
               ),
-              info = a ? spaceInfo(data, a.teaching_space_id) : null;
+              info = a ? spaceInfo(data, a) : null;
             return (
               <Panel className="session-row" key={m.id}>
                 <div className="session-date">
@@ -866,7 +830,9 @@ export function Sessions() {
                     {clockTime(m.starts_at)}–{clockTime(m.ends_at)} ·{" "}
                     {info?.teacher?.display_name}
                   </p>
-                  <small>{info?.schoolClass?.name} · Africa/Casablanca</small>
+                  <small>
+                    {a && audienceClasses(data, a)} · Africa/Casablanca
+                  </small>
                 </div>
                 <div className="session-actions">
                   <Badge status={m.status} />
@@ -926,6 +892,7 @@ export function SessionEditor() {
       live = false;
     };
   }, [m?.id, manual, linkAttempt]);
+  const groups = useTeachingGroups(a);
   if (id && !m) return <Unavailable />;
   return (
     <>
@@ -943,7 +910,7 @@ export function SessionEditor() {
               const changes = {
                 title: fd.get("title"),
                 body: fd.get("body"),
-                teaching_space_id: fd.get("space") || a?.teaching_space_id,
+                ...groups.payload(),
                 course_id: fd.get("course") || null,
                 starts_at: localToISO(String(fd.get("starts"))),
                 ends_at: localToISO(String(fd.get("ends"))),
@@ -973,7 +940,7 @@ export function SessionEditor() {
                 });
                 notify(
                   result.status === "scheduled"
-                    ? "La séance et son lien Meet sont disponibles pour le groupe."
+                    ? "La séance et son lien Meet sont disponibles pour les groupes sélectionnés."
                     : "Le brouillon de séance a été enregistré.",
                 );
                 navigate(`/prof/seances/${result.id}`);
@@ -985,6 +952,8 @@ export function SessionEditor() {
                   expectedVersion: m.row_version,
                   idempotencyKey: crypto.randomUUID(),
                   changes: {
+                    additional_space_ids: changes.additional_space_ids,
+                    course_id: changes.course_id,
                     title: changes.title,
                     body: changes.body,
                     starts_at: changes.starts_at,
@@ -1032,21 +1001,19 @@ export function SessionEditor() {
                 maxLength={200}
               />
             </Field>
-            <Field label="Groupe destinataire">
-              <SpaceSelect
-                name="space"
-                initial={a?.teaching_space_id}
-                disabled={!!m && m.status !== "draft"}
-              />
-            </Field>
+            <TeachingGroups selection={groups} />
             <Field label="Cours associé (facultatif)">
               <select name="course" defaultValue={m?.course_id || ""}>
                 <option value="">Aucun</option>
-                {data.courses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
+                {data.courses
+                  .filter((c) =>
+                    groups.ids.every((id) => audienceIds(c).includes(id)),
+                  )
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title}
+                    </option>
+                  ))}
               </select>
             </Field>
             <Field label="Début · Africa/Casablanca">
@@ -1180,7 +1147,7 @@ export function SessionDetail() {
   if (!m || !a) return <Unavailable />;
   const teacher = user!.role === "teacher",
     manual = m.link_source !== "google",
-    info = spaceInfo(data, a.teaching_space_id);
+    info = spaceInfo(data, a);
   const joinable =
     m.status === "scheduled" &&
     m.sync_status === "synced" &&
@@ -1205,7 +1172,7 @@ export function SessionDetail() {
   return (
     <>
       <PageHeader
-        eyebrow={`${info.subject?.label} · ${info.schoolClass?.name}`}
+        eyebrow={`${info.subject?.label} · ${audienceClasses(data, a)}`}
         title={a.title}
         description={info.teacher?.display_name}
         back={`${rolePath(user!.role)}/seances`}

@@ -31,12 +31,14 @@
     "@supabase/supabase-js": "^2.118.0",
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
+    "framer-motion": "^14.14.0",
     "lucide-react": "^1.66.0",
     "pdfjs-dist": "^6.4.299",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
-    "react-router-dom": "^7.18.5"
+    "react-router-dom": "^7.18.5",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
@@ -44,6 +46,7 @@
     "@playwright/test": "^1.64.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.1.2",
     "deno": "^2.9.6",
     "prettier": "^3.9.10",

@@ -188,6 +188,7 @@ export type Database = {
       };
       announcements: {
         Row: {
+          additional_space_ids: string[];
           body: string;
           created_at: string;
           created_by: string;
@@ -201,6 +202,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          additional_space_ids?: string[];
           body?: string;
           created_at?: string;
           created_by: string;
@@ -214,6 +216,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          additional_space_ids?: string[];
           body?: string;
           created_at?: string;
           created_by?: string;
@@ -416,6 +419,7 @@ export type Database = {
       };
       competitions: {
         Row: {
+          additional_space_ids: string[];
           closes_at: string;
           created_at: string;
           id: string;
@@ -434,6 +438,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          additional_space_ids?: string[];
           closes_at: string;
           created_at?: string;
           id?: string;
@@ -452,6 +457,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          additional_space_ids?: string[];
           closes_at?: string;
           created_at?: string;
           id?: string;
@@ -559,6 +565,7 @@ export type Database = {
       };
       courses: {
         Row: {
+          additional_space_ids: string[];
           body: string;
           chapter_label: string;
           content_language: string;
@@ -577,6 +584,7 @@ export type Database = {
           video_provider: string | null;
         };
         Insert: {
+          additional_space_ids?: string[];
           body?: string;
           chapter_label?: string;
           content_language?: string;
@@ -595,6 +603,7 @@ export type Database = {
           video_provider?: string | null;
         };
         Update: {
+          additional_space_ids?: string[];
           body?: string;
           chapter_label?: string;
           content_language?: string;

@@ -1938,6 +1938,18 @@ await db.exec(
     "utf8",
   ),
 );
+for (const migration of [
+  "0010_lycee_level_labels",
+  "0011_shared_teaching_groups",
+  "0012_optional_course_text",
+]) {
+  await db.exec(
+    await readFile(
+      new URL(`../supabase/migrations/${migration}.sql`, import.meta.url),
+      "utf8",
+    ),
+  );
+}
 const manualTeacher = uid(9200),
   manualStudent = uid(9201),
   manualOtherTeacher = uid(9202),
@@ -2285,6 +2297,185 @@ check(
     )
   ).length === 0,
   "L’annulation retire le lien privé sans appel à Google",
+);
+// A second class receives the same content and Meet, with its own student access.
+await sql("update public.account_access set status='active' where user_id=$1", [
+  manualTeacher,
+]);
+await as(admin);
+const secondClass = await call("save_class", [
+  {
+    name: "Deuxième classe",
+    academic_year_id: manualYear.id,
+    level_id: manualLevel.id,
+    capacity: 5,
+    subject_ids: [manualSubject.id],
+  },
+]);
+await root();
+const secondSubject = await one(
+  "select id from public.class_subjects where class_id=$1",
+  [secondClass.id],
+);
+await as(admin);
+const secondSpace = await call("assign_teacher", [
+  manualTeacher,
+  secondSubject.id,
+]);
+const foreignSpace = await call("assign_teacher", [
+  manualOtherTeacher,
+  secondSubject.id,
+]);
+await as(manualTeacher);
+const sharedData = {
+  ...manualData,
+  additional_space_ids: [secondSpace.id, secondSpace.id],
+};
+await rejects(
+  () =>
+    call("save_announcement", [
+      { ...sharedData, additional_space_ids: [foreignSpace.id] },
+    ]),
+  /ACCESS_DENIED/,
+  "Un groupe d’un autre professeur ne peut pas être ajouté",
+);
+await rejects(
+  () =>
+    call("save_announcement", [
+      {
+        ...sharedData,
+        title: "Publication incomplète",
+        body: "",
+        publish: true,
+      },
+    ]),
+  /ANNOUNCEMENT_INCOMPLETE/,
+  "Publication incomplète refusée",
+);
+check(
+  !(await one(
+    "select id from public.announcements where title='Publication incomplète'",
+  )),
+  "La tentative de publication ne laisse aucun doublon à la reprise",
+);
+const sharedCourse = await call("save_course", [
+  {
+    ...sharedData,
+    body: "",
+    summary: "",
+    video_provider: "youtube",
+    video_id: "dQw4w9WgXcQ",
+  },
+]);
+const sharedExercise = await call("save_exercise", [
+  {
+    course_id: sharedCourse.id,
+    title: "Application",
+    instructions: "Justifiez votre réponse.",
+  },
+]);
+const sharedNotice = await call("save_announcement", [
+  { ...sharedData, publish: true },
+]);
+const sharedContest = await call("save_competition", [
+  {
+    ...sharedData,
+    instructions: "Résolvez le défi",
+    opens_at: new Date(Date.now() - 60000),
+    closes_at: manualData.ends_at,
+  },
+]);
+check(
+  sharedCourse.additional_space_ids.length === 1,
+  "Les destinataires sont dédupliqués",
+);
+await call("publish_course", [sharedCourse.id, sharedCourse.row_version]);
+
+await call("publish_competition", [
+  sharedContest.id,
+  sharedContest.row_version,
+]);
+const sharedMeeting = await call("save_manual_meeting", [
+  {
+    ...sharedData,
+    course_id: sharedCourse.id,
+    meet_url: "https://meet.google.com/abc-defg-hij",
+  },
+  true,
+]);
+await as(manualOutsider);
+check(
+  !(await call("can_read_course", [sharedCourse.id])) &&
+    !(await call("can_read_announcement", [sharedMeeting.announcement_id])),
+  "Un étudiant hors des groupes ne reçoit ni le cours ni la séance",
+);
+await root();
+await sql(
+  "insert into public.class_enrollments(id,student_id,class_id,academic_year_id) values($1,$2,$3,$4)",
+  [uid(9220), manualOutsider, secondClass.id, manualYear.id],
+);
+await sql(
+  "insert into public.student_subject_access(enrollment_id,class_subject_id,class_id) values($1,$2,$3)",
+  [uid(9220), secondSubject.id, secondClass.id],
+);
+await as(manualTeacher);
+await call("publish_course", [sharedCourse.id, sharedCourse.row_version + 1]);
+await as(manualOutsider);
+check(
+  (await sql("select id from public.courses where id=$1", [sharedCourse.id]))
+    .length === 1 &&
+    (await call("can_read_announcement", [sharedNotice.id])) &&
+    (await call("can_read_competition", [sharedContest.id])),
+  "La seconde classe accède au même cours, à l’annonce et au concours",
+);
+check(
+  !!(await call("start_submission_version", [sharedExercise.id, null])).id,
+  "Un élève de la seconde classe peut remettre l’exercice commun",
+);
+check(
+  (await call("get_meeting_join_url", [sharedMeeting.id])) ===
+    "https://meet.google.com/abc-defg-hij",
+  "La seconde classe rejoint la même séance",
+);
+check(
+  (
+    await sql("select id from public.notifications where target_id=$1", [
+      sharedCourse.id,
+    ])
+  ).length === 1,
+  "La notification atteint la seconde classe une seule fois",
+);
+await as(manualTeacher);
+await call("save_announcement", [
+  { additional_space_ids: [] },
+  sharedNotice.id,
+  sharedNotice.row_version,
+]);
+await as(manualOutsider);
+check(
+  !(await call("can_read_announcement", [sharedNotice.id])),
+  "Retirer une classe révoque l’accès à l’annonce",
+);
+await as(manualStudent);
+check(
+  await call("can_read_announcement", [sharedNotice.id]),
+  "La classe initiale garde son accès",
+);
+await as(manualTeacher);
+const currentCourse = await one(
+  "select row_version from public.courses where id=$1",
+  [sharedCourse.id],
+);
+const revised = await call("save_course", [
+  { body: "", summary: "" },
+  sharedCourse.id,
+  currentCourse.row_version,
+]);
+check(
+  revised.status === "published" &&
+    revised.body === "" &&
+    revised.summary === "",
+  "Un cours publié peut être enregistré sans contenu écrit ni résumé",
 );
 await db.close();
 console.log(

@@ -7,7 +7,7 @@ import {
   type Meeting,
 } from "./types";
 import { normalizeWhatsApp } from "./whatsapp";
-import { normalizeMeetURL } from "./utils";
+import { audienceIds, normalizeMeetURL, spaceInfo } from "./utils";
 export const demoID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const uid = () => crypto.randomUUID();
@@ -429,6 +429,17 @@ export function scopeDemo(source: Data, user: User): Data {
       : allowed.has(s.class_subject_id),
   );
   const sids = new Set(spaces.map((s) => s.id));
+  const inAudience = (
+    item:
+      | Data["courses"][number]
+      | Data["competitions"][number]
+      | Data["announcements"][number],
+  ) =>
+    sids.has(item.teaching_space_id) ||
+    (user.role === "student" &&
+      item.additional_space_ids?.some((id) =>
+        spaces.some((s) => s.id === id && s.is_active),
+      ));
   if (user.status !== "active") {
     for (const key of Object.keys(d) as (keyof Data)[])
       if (
@@ -444,8 +455,7 @@ export function scopeDemo(source: Data, user: User): Data {
     d.teaching_spaces = spaces;
     d.courses = d.courses.filter(
       (c) =>
-        sids.has(c.teaching_space_id) &&
-        (user.role === "teacher" || c.status === "published"),
+        inAudience(c) && (user.role === "teacher" || c.status === "published"),
     );
     d.exercises = d.exercises.filter(
       (e) =>
@@ -454,7 +464,7 @@ export function scopeDemo(source: Data, user: User): Data {
     );
     d.competitions = d.competitions.filter(
       (c) =>
-        sids.has(c.teaching_space_id) &&
+        inAudience(c) &&
         (user.role === "teacher" || ["published", "closed"].includes(c.status)),
     );
     d.submissions = d.submissions.filter(
@@ -481,8 +491,7 @@ export function scopeDemo(source: Data, user: User): Data {
     );
     d.announcements = d.announcements.filter(
       (a) =>
-        sids.has(a.teaching_space_id) &&
-        (user.role === "teacher" || a.status === "published"),
+        inAudience(a) && (user.role === "teacher" || a.status === "published"),
     );
     d.meetings = d.meetings.filter((m) =>
       d.announcements.some((a) => a.id === m.announcement_id),
@@ -528,6 +537,9 @@ export function scopeDemo(source: Data, user: User): Data {
   d.course_progress = d.course_progress.filter((p) => p.student_id === user.id);
   d.submission_files = d.submission_files.filter((f) =>
     d.submission_versions.some((v) => v.id === f.submission_version_id),
+  );
+  d.course_resources = d.course_resources.filter((r) =>
+    d.courses.some((c) => c.id === r.course_id),
   );
   d.files = d.files.filter(
     (f) =>
@@ -704,10 +716,71 @@ export function demoMutate(d: Data, u: User, name: string, p: Params): unknown {
     save_announcement: "announcements",
     save_meeting: "meetings",
   };
+  if (
+    [
+      "save_course",
+      "save_competition",
+      "save_announcement",
+      "save_meeting",
+    ].includes(name)
+  ) {
+    const meeting =
+      name === "save_meeting" && d.meetings.find((m) => m.id === v.p_id);
+    const initial =
+      name === "save_course"
+        ? d.courses.find((c) => c.id === v.p_id)
+        : name === "save_competition"
+          ? d.competitions.find((c) => c.id === v.p_id)
+          : d.announcements.find(
+              (a) => a.id === (meeting ? meeting.announcement_id : v.p_id),
+            );
+    if (v.p_id && !initial) throw Error("RESOURCE_NOT_FOUND");
+    const owner = initial?.teaching_space_id ?? v.p_data.teaching_space_id;
+    if (v.p_data.teaching_space_id && owner !== v.p_data.teaching_space_id)
+      throw Error("SPACE_IMMUTABLE");
+    const teacher = spaceInfo(d, owner).space?.teacher_id;
+    const additional =
+      v.p_data.additional_space_ids ?? initial?.additional_space_ids ?? [];
+    if (
+      !Array.isArray(additional) ||
+      !teacher ||
+      u.status !== "active" ||
+      !(u.role === "admin" || (u.role === "teacher" && u.id === teacher))
+    )
+      throw Error("ACCESS_DENIED");
+    for (const id of [owner, ...additional]) {
+      const { space, cs, schoolClass } = spaceInfo(d, id);
+      if (
+        space?.teacher_id !== teacher ||
+        !space.is_active ||
+        !cs?.is_active ||
+        schoolClass?.status !== "active" ||
+        !d.academic_years.some(
+          (y) => y.id === schoolClass.academic_year_id && y.status === "active",
+        )
+      )
+        throw Error("ACCESS_DENIED");
+    }
+    v.p_data = {
+      ...v.p_data,
+      additional_space_ids: [...new Set(additional)].filter(
+        (id) => id !== owner,
+      ),
+    };
+    if (name === "save_meeting" && v.p_data.course_id) {
+      const course = d.courses.find((c) => c.id === v.p_data.course_id);
+      if (
+        !course ||
+        ![owner, ...additional].every((id) => audienceIds(course).includes(id))
+      )
+        throw Error("COURSE_SPACE_MISMATCH");
+    }
+  }
   if (name === "save_meeting" && !v.p_id) {
     const a = {
       id: uid(),
       teaching_space_id: v.p_data.teaching_space_id,
+      additional_space_ids: v.p_data.additional_space_ids,
       type: "live_session",
       title: v.p_data.title,
       body: v.p_data.body || "",
@@ -731,9 +804,11 @@ export function demoMutate(d: Data, u: User, name: string, p: Params): unknown {
     if (a) {
       a.title = v.p_data.title || a.title;
       a.body = v.p_data.body ?? a.body;
+      a.additional_space_ids = v.p_data.additional_space_ids;
     }
   }
   if (tableMap[name]) {
+    const { publish, ...fields } = v.p_data;
     const rows = d[tableMap[name]] as unknown as Record<string, any>[];
     let row = rows.find((r) => r.id === v.p_id);
     if (row && v.p_expected_version && row.row_version !== v.p_expected_version)
@@ -746,10 +821,10 @@ export function demoMutate(d: Data, u: User, name: string, p: Params): unknown {
         created_at: now(),
         position: 0,
         published_at: null,
-        ...v.p_data,
+        ...fields,
       };
       rows.push(row!);
-    } else Object.assign(row, v.p_data, { row_version: row.row_version + 1 });
+    } else Object.assign(row, fields, { row_version: row.row_version + 1 });
     if (name === "save_class") {
       row!.status = v.p_data.status || "active";
       for (const sid of v.p_data.subject_ids || [])
@@ -765,6 +840,16 @@ export function demoMutate(d: Data, u: User, name: string, p: Params): unknown {
             is_active: true,
           });
     }
+    if (publish && name === "save_announcement")
+      return demoMutate(d, u, "publish_announcement", {
+        p_announcement_id: row!.id,
+        p_expected_version: row!.row_version,
+      });
+    if (publish && name === "save_competition")
+      return demoMutate(d, u, "publish_competition", {
+        p_competition_id: row!.id,
+        p_expected_version: row!.row_version,
+      });
     return row;
   }
   if (name === "decide_admission") {
@@ -827,6 +912,28 @@ export function demoMutate(d: Data, u: User, name: string, p: Params): unknown {
     const a = d.account_access.find((a) => a.user_id === v.p_user_id)!;
     a.status = v.p_status;
     return a;
+  }
+  if (name === "assign_teacher_groups") {
+    if (u.role !== "admin" || u.status !== "active")
+      throw Error("ACCESS_DENIED");
+    let count = 0;
+    for (const id of new Set<string>(v.p_class_subject_ids)) {
+      if (
+        d.teaching_spaces.some(
+          (s) =>
+            s.teacher_id === v.p_teacher_id &&
+            s.class_subject_id === id &&
+            s.is_active,
+        )
+      )
+        continue;
+      demoMutate(d, u, "assign_teacher", {
+        p_teacher_id: v.p_teacher_id,
+        p_class_subject_id: id,
+      });
+      count++;
+    }
+    return count;
   }
   if (name === "assign_teacher") {
     let s = d.teaching_spaces.find(
@@ -891,12 +998,11 @@ export function demoMutate(d: Data, u: User, name: string, p: Params): unknown {
       const c = r as Data["courses"][number];
       if (
         !c.title ||
-        !c.body ||
         !c.video_id ||
         !d.exercises.some((e) => e.course_id === id)
       )
         throw Error(
-          "Ajoutez un titre, du contenu, une vidéo valide et un exercice avant de publier.",
+          "Ajoutez un titre, une vidéo valide et un exercice avant de publier.",
         );
       d.exercises
         .filter((e) => e.course_id === id)
@@ -1179,6 +1285,8 @@ export function demoMutate(d: Data, u: User, name: string, p: Params): unknown {
   }
   if (name === "transfer_course") {
     const c = d.courses.find((c) => c.id === v.p_course_id)!;
+    if (c.teaching_space_id !== v.p_teaching_space_id)
+      c.additional_space_ids = [];
     c.teaching_space_id = v.p_teaching_space_id;
     c.row_version++;
     return c;

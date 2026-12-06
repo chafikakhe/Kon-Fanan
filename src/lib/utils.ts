@@ -1,5 +1,5 @@
 import { fromZonedTime, formatInTimeZone } from "date-fns-tz";
-import type { Data, Space, Role } from "./types";
+import type { Data, Space, Role, TeachingAudience } from "./types";
 export const rolePath = (r: Role) =>
   r === "teacher" ? "/prof" : r === "student" ? "/etudiant" : "/admin";
 export const roleLabel = (r: Role) =>
@@ -49,9 +49,20 @@ export function normalizeMeetURL(input: string): string | null {
     ? `https://meet.google.com/${match[1]}`
     : null;
 }
-export const spaceInfo = (d: Data, id: string | Space) => {
+export const audienceIds = (content: TeachingAudience) => [
+  content.teaching_space_id,
+  ...(content.additional_space_ids ?? []),
+];
+
+export const spaceInfo = (d: Data, id: string | Space | TeachingAudience) => {
   const space =
-    typeof id === "string" ? d.teaching_spaces.find((x) => x.id === id) : id;
+    typeof id === "string"
+      ? d.teaching_spaces.find((x) => x.id === id)
+      : "teaching_space_id" in id
+        ? audienceIds(id)
+            .map((key) => d.teaching_spaces.find((x) => x.id === key))
+            .find(Boolean)
+        : id;
   const cs = d.class_subjects.find((x) => x.id === space?.class_subject_id);
   return {
     space,
@@ -61,6 +72,13 @@ export const spaceInfo = (d: Data, id: string | Space) => {
     teacher: d.profiles.find((x) => x.id === space?.teacher_id),
   };
 };
+export function audienceClasses(data: Data, item: TeachingAudience) {
+  const names = audienceIds(item)
+    .map((id) => spaceInfo(data, id).schoolClass?.name)
+    .filter(Boolean);
+  return [...new Set(names)].join(", ");
+}
+
 export function videoURL(
   input: string,
 ): { provider: string; id: string } | null {
@@ -109,6 +127,8 @@ export function errorMessage(err: unknown): string {
       "Collez un lien Google Meet valide, par exemple https://meet.google.com/abc-defg-hij.",
     MEET_URL_REQUIRED:
       "Ajoutez le lien Google Meet avant de publier la séance.",
+    COURSE_SPACE_MISMATCH:
+      "Choisissez un cours accessible à tous les groupes de la séance.",
     INVALID_MEETING_TIME: "L’heure de fin doit être postérieure au début.",
     MEETING_ENDED: "Choisissez un horaire à venir pour publier la séance.",
     MEETING_NOT_JOINABLE:
@@ -139,7 +159,7 @@ export function errorMessage(err: unknown): string {
     INVALID_SCORE:
       "La note doit être comprise entre zéro et le barème maximal.",
     COURSE_INCOMPLETE:
-      "Ajoutez un titre, du contenu et une vidéo valide avant de publier.",
+      "Ajoutez un titre et une vidéo valide avant de publier.",
     EXERCISE_REQUIRED:
       "Ajoutez au moins un exercice au cours avant de publier.",
     FEEDBACK_REQUIRED:

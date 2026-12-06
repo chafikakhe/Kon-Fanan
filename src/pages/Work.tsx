@@ -531,7 +531,7 @@ export function ExerciseSubmission() {
     );
   if (!loaded) return <Navigate replace to={`/decouvrir/exercices/${id}`} />;
   const { exercise: e, course: c } = loaded;
-  const info = spaceInfo(data, c.teaching_space_id);
+  const info = spaceInfo(data, c);
   return (
     <>
       <PageHeader

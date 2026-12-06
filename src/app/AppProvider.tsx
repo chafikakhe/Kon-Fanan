@@ -134,24 +134,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
       const entries = await Promise.all(
         tables.map(async (table) => {
-          const query = supabase!
-            .from(table)
-            .select("*")
-            .order(
-              table === "account_access"
-                ? "user_id"
-                : table === "course_progress"
-                  ? "course_id"
-                  : "id",
-              { ascending: true },
-            )
-            .range(0, 99);
-          const r = await query;
-          if (r.error)
-            throw Error(
-              "Impossible de charger votre espace. Vérifiez votre connexion puis réessayez.",
-            );
-          return [table, r.data || []] as const;
+          const readPage = (offset: number) =>
+            supabase!
+              .from(table)
+              .select("*")
+              .order(
+                table === "account_access"
+                  ? "user_id"
+                  : table === "course_progress"
+                    ? "course_id"
+                    : "id",
+                { ascending: true },
+              )
+              .range(offset, offset + 99);
+          const all =
+            u.role === "admin" &&
+            ["classes", "class_subjects", "teaching_spaces"].includes(table);
+          const rows = [];
+          let r;
+          do {
+            r = await readPage(rows.length);
+            if (r.error)
+              throw Error(
+                "Impossible de charger votre espace. Vérifiez votre connexion puis réessayez.",
+              );
+            rows.push(...(r.data || []));
+          } while (all && r.data?.length === 100);
+          return [table, rows, !all && rows.length === 100] as const;
         }),
       );
       if (gen !== generation.current) return;
@@ -182,9 +191,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       userRef.current = u;
       setUser(u);
       setData(d);
-      setHasMore(
-        Object.fromEntries(entries.map(([k, v]) => [k, v.length === 100])),
-      );
+      setHasMore(Object.fromEntries(entries.map(([k, , more]) => [k, more])));
     } catch (e) {
       if (gen === generation.current) {
         setData(emptyData());

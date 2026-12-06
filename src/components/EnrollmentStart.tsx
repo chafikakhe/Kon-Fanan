@@ -104,6 +104,7 @@ export function EnrollmentSteps({
 export function EnrollmentRecap({ journey }: { journey: Journey }) {
   const { catalog } = useCatalog(journey);
   const offer = catalog?.packs.find((p) => p.id === journey.pack);
+  const track = catalog?.tracks.find((t) => t.id === journey.track);
   const level = catalog?.levels.find((l) => l.id === journey.level);
   return (
     <div
@@ -114,7 +115,12 @@ export function EnrollmentRecap({ journey }: { journey: Journey }) {
         {offer?.name || "Ton pack"}
         {offer ? ` · ${Number(offer.total_price)} DH au total` : ""}
       </strong>
-      {level && <span>{level.label}</span>}
+      {level && (
+        <span>
+          {level.label}
+          {track && ` · ${track.label}`}
+        </span>
+      )}
       <span>
         {journey.subjects
           ?.map((id) => catalog?.subjects.find((s) => s.id === id)?.label)

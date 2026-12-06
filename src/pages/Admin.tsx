@@ -1139,11 +1139,22 @@ function AssignmentModal({
   onClose: () => void;
 }) {
   const { data, mutate, notify } = useApp();
-  const [selectedClass, setClass] = useState(
-    classId || data.classes.find((c) => c.status === "active")?.id || "",
+  const [selectedTeacher, setTeacher] = useState(teacherId ?? "");
+  const [classes, setClasses] = useState(classId ? [classId] : []);
+  const [selection, setSelection] = useState<string[]>([]);
+  const activeClasses = data.classes
+    .filter((c) => c.status === "active")
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  const assigned = new Set(
+    data.teaching_spaces
+      .filter((s) => s.teacher_id === selectedTeacher && s.is_active)
+      .map((s) => s.class_subject_id),
   );
-  const subjects = data.class_subjects.filter(
-    (cs) => cs.class_id === selectedClass && cs.is_active,
+  const available = data.class_subjects.filter(
+    (cs) => cs.is_active && !assigned.has(cs.id),
+  );
+  const selected = selection.filter((id) =>
+    available.some((cs) => cs.id === id && classes.includes(cs.class_id)),
   );
   const teachers = data.account_access.filter(
     (a) => a.role === "teacher" && a.status === "active",
@@ -1151,39 +1162,93 @@ function AssignmentModal({
   return (
     <Modal title="Affecter un professeur" onClose={onClose}>
       <AsyncForm
-        onSubmit={async (form) => {
-          await mutate("assign_teacher", {
-            p_teacher_id: teacherId || formValue(form, "teacher"),
-            p_class_subject_id: formValue(form, "subject"),
-            p_active: true,
+        onSubmit={async () => {
+          if (!selectedTeacher || !selected.length) return;
+          const count = await mutate<number>("assign_teacher_groups", {
+            p_teacher_id: selectedTeacher,
+            p_class_subject_ids: selected,
           });
-          notify("L’affectation a été enregistrée.");
+          notify(
+            count
+              ? `${count} affectation(s) enregistrée(s).`
+              : "Ces matières sont déjà affectées à ce professeur.",
+          );
           onClose();
         }}
       >
-        <Field label="Classe">
-          <SelectClass
-            value={selectedClass}
-            onChange={setClass}
-            includeAll={false}
-            onlyActive
-          />
-        </Field>
-        <Field label="Matière de la classe">
-          <select name="subject" key={selectedClass} required>
-            <option value="">Choisir une matière</option>
-            {subjects.map((cs) => (
-              <option key={cs.id} value={cs.id}>
-                {subjectOf(data, cs.id)}
-              </option>
-            ))}
+        <Field label="Ajouter une classe">
+          <select
+            value=""
+            onChange={(e) => {
+              const id = e.currentTarget.value;
+              if (id) setClasses((ids) => [...ids, id]);
+            }}
+          >
+            <option value="">Choisir une classe</option>
+            {activeClasses
+              .filter(
+                (c) =>
+                  !classes.includes(c.id) &&
+                  available.some((cs) => cs.class_id === c.id),
+              )
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
           </select>
         </Field>
+        {classes.map((id) => (
+          <fieldset className="teaching-groups" key={id}>
+            <legend>{classOf(data, id)}</legend>
+            {available
+              .filter((cs) => cs.class_id === id)
+              .map((cs) => (
+                <label className="checkbox-row" key={cs.id}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(cs.id)}
+                    onChange={(e) =>
+                      setSelection(checked(selection, cs.id, e.target.checked))
+                    }
+                  />
+                  {subjectOf(data, cs.id)}
+                </label>
+              ))}
+            {!available.some((cs) => cs.class_id === id) && (
+              <p>Aucune matière à ajouter pour cette classe.</p>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setClasses(classes.filter((c) => c !== id));
+                setSelection(
+                  selection.filter(
+                    (item) =>
+                      !data.class_subjects.some(
+                        (cs) => cs.id === item && cs.class_id === id,
+                      ),
+                  ),
+                );
+              }}
+            >
+              Retirer cette classe
+            </Button>
+          </fieldset>
+        ))}
         {teacherId ? (
           <Notice>Professeur : {nameOf(data, teacherId)}</Notice>
         ) : (
           <Field label="Professeur">
-            <select name="teacher" required>
+            <select
+              value={selectedTeacher}
+              required
+              onChange={(e) => {
+                setTeacher(e.target.value);
+                setSelection([]);
+              }}
+            >
               <option value="">Choisir un professeur</option>
               {teachers.map((t) => (
                 <option key={t.user_id} value={t.user_id}>
@@ -1197,7 +1262,9 @@ function AssignmentModal({
           <Button type="button" variant="secondary" onClick={onClose}>
             Annuler
           </Button>
-          <Button>Confirmer l’affectation</Button>
+          <Button disabled={!selectedTeacher || !selected.length}>
+            Confirmer les affectations ({selected.length})
+          </Button>
         </div>
       </AsyncForm>
     </Modal>

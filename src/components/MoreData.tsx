@@ -60,8 +60,21 @@ export function MoreData() {
       "files",
     ],
   };
-  const segment = pathname.split("/")[2] || "";
-  const candidates = (mapping[segment] || []).filter((k) => hasMore[k]);
+  const [, role, segment, detail] = pathname.split("/");
+  const editingTeachingContent =
+    role === "prof" &&
+    detail &&
+    ["cours", "annonces", "competitions", "seances"].includes(segment);
+  const tables: (keyof Data)[] = editingTeachingContent
+    ? [
+        "teaching_spaces",
+        "class_subjects",
+        "classes",
+        "academic_years",
+        "subjects",
+      ]
+    : mapping[segment] || [];
+  const candidates = tables.filter((k) => hasMore[k]);
   if (!candidates.length) return null;
   return (
     <div className="load-more">

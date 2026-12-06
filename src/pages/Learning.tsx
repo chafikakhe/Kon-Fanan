@@ -1,3 +1,7 @@
+import {
+  TeachingGroups,
+  useTeachingGroups,
+} from "../components/TeachingGroups";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -40,6 +44,8 @@ import {
 } from "../components/ui";
 import {
   spaceInfo,
+  audienceIds,
+  audienceClasses,
   date,
   rolePath,
   initials,
@@ -56,7 +62,7 @@ export function CourseCard({
   compact?: boolean;
 }) {
   const { data, user } = useApp();
-  const info = spaceInfo(data, course.teaching_space_id),
+  const info = spaceInfo(data, course),
     progress = data.course_progress.find(
       (p) => p.course_id === course.id && p.student_id === user!.id,
     ),
@@ -124,7 +130,7 @@ export function CourseCard({
             {course.title}
           </Link>
         </h3>
-        <p>{course.summary}</p>
+        {course.summary.trim() && <p>{course.summary}</p>}
         <div className="course-card-footer">
           <span className="teacher-label">
             <span className="avatar tiny">
@@ -213,23 +219,17 @@ export function StudentDashboard() {
             <>
               <div className="continue-content">
                 <Badge>
-                  {spaceInfo(data, continuing.teaching_space_id).subject
-                    ?.label || "Mon cours"}
+                  {spaceInfo(data, continuing).subject?.label || "Mon cours"}
                 </Badge>
                 <h2>{continuing.title}</h2>
                 <p>{continuing.summary}</p>
                 <span className="teacher-label">
                   <span className="avatar small">
                     {initials(
-                      spaceInfo(data, continuing.teaching_space_id).teacher
-                        ?.display_name,
+                      spaceInfo(data, continuing).teacher?.display_name,
                     )}
                   </span>
-                  Avec{" "}
-                  {
-                    spaceInfo(data, continuing.teaching_space_id).teacher
-                      ?.display_name
-                  }
+                  Avec {spaceInfo(data, continuing).teacher?.display_name}
                 </span>
                 <ButtonLink to={`/etudiant/cours/${continuing.id}`}>
                   Reprendre le cours <ArrowRight size={18} />
@@ -390,9 +390,7 @@ export function StudentDashboard() {
           .map((a) => (
             <div className="list-row" key={a.id}>
               <span className="avatar">
-                {initials(
-                  spaceInfo(data, a.teaching_space_id).teacher?.display_name,
-                )}
+                {initials(spaceInfo(data, a).teacher?.display_name)}
               </span>
               <div>
                 <h3>{a.title}</h3>
@@ -418,7 +416,7 @@ export function TeacherDashboard() {
     ),
     copies = data.submissions.filter((s) => s.status === "submitted"),
     courses = data.courses.filter((c) =>
-      spaces.some((s) => s.id === c.teaching_space_id),
+      spaces.some((s) => audienceIds(c).includes(s.id)),
     );
   return (
     <>
@@ -579,7 +577,7 @@ export function Subjects() {
                   {
                     data.courses.filter(
                       (c) =>
-                        spaces.some((s) => s.id === c.teaching_space_id) &&
+                        spaces.some((s) => audienceIds(c).includes(s.id)) &&
                         c.status === "published",
                     ).length
                   }{" "}
@@ -621,11 +619,11 @@ export function Courses() {
     : data.teaching_spaces;
   const rows = data.courses.filter(
     (c) =>
-      spaces.some((s) => s.id === c.teaching_space_id) &&
+      spaces.some((s) => audienceIds(c).includes(s.id)) &&
       (teacher || c.status === "published") &&
       c.title.toLowerCase().includes(search.toLowerCase()) &&
       (!prof ||
-        spaces.find((s) => s.id === c.teaching_space_id)?.teacher_id ===
+        spaces.find((s) => audienceIds(c).includes(s.id))?.teacher_id ===
           prof) &&
       (status === "Tous" ||
         (teacher
@@ -796,7 +794,7 @@ export function Groups() {
                     {
                       data.courses.filter(
                         (c) =>
-                          c.teaching_space_id === s.id &&
+                          audienceIds(c).includes(s.id) &&
                           c.status === "published",
                       ).length
                     }{" "}
@@ -820,7 +818,7 @@ export function Groups() {
           {tab === "Cours" ? (
             <div className="grid-3">
               {data.courses
-                .filter((c) => c.teaching_space_id === id)
+                .filter((c) => audienceIds(c).includes(id!))
                 .map((c) => (
                   <CourseCard key={c.id} course={c} />
                 ))}
@@ -858,7 +856,7 @@ export function Groups() {
           ) : (
             <Panel>
               {data.announcements
-                .filter((a) => a.teaching_space_id === id)
+                .filter((a) => audienceIds(a).includes(id!))
                 .map((a) => (
                   <div className="list-row" key={a.id}>
                     <div>
@@ -917,7 +915,7 @@ export function CourseReader() {
       }).catch(() => {});
   }, [id]);
   if (!course) return <Unavailable />;
-  const info = spaceInfo(data, course.teaching_space_id),
+  const info = spaceInfo(data, course),
     exercises = data.exercises.filter(
       (e) => e.course_id === course.id && e.status === "published",
     ),
@@ -927,8 +925,7 @@ export function CourseReader() {
   const siblings = data.courses
     .filter(
       (c) =>
-        c.status === "published" &&
-        spaceInfo(data, c.teaching_space_id).cs?.id === info.cs?.id,
+        c.status === "published" && spaceInfo(data, c).cs?.id === info.cs?.id,
     )
     .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
   const index = siblings.findIndex((c) => c.id === course.id);
@@ -958,14 +955,16 @@ export function CourseReader() {
           <CourseBook key={course.id} courseId={course.id} />
           {error && <Notice>{error}</Notice>}
           <Panel className="lesson-panel">
-            <div
-              className="lesson-body"
-              dir={course.content_language === "ar" ? "rtl" : "auto"}
-            >
-              <span className="eyebrow">PRENDS LE TEMPS DE COMPRENDRE</span>
-              <h2>{course.chapter_label || "Les idées essentielles"}</h2>
-              <Markdown>{course.body}</Markdown>
-            </div>
+            {course.body.trim() && (
+              <div
+                className="lesson-body"
+                dir={course.content_language === "ar" ? "rtl" : "auto"}
+              >
+                <span className="eyebrow">PRENDS LE TEMPS DE COMPRENDRE</span>
+                <h2>{course.chapter_label || "Les idées essentielles"}</h2>
+                <Markdown>{course.body}</Markdown>
+              </div>
+            )}
             <Resources kind="course" id={course.id} />
           </Panel>
           <div className="actions">
@@ -1077,14 +1076,12 @@ export function CourseEditor() {
           : `https://vimeo.com/${initial.video_id}`
         : "",
     ),
-    [space, setSpace] = useState(
-      initial?.teaching_space_id ||
-        new URLSearchParams(window.location.search).get("groupe") ||
-        data.teaching_spaces[0]?.id ||
-        "",
-    ),
     [saved, setSaved] = useState<Course | undefined>(initial),
     [error, setError] = useState("");
+  const groups = useTeachingGroups(
+    initial,
+    new URLSearchParams(window.location.search).get("groupe"),
+  );
   const normalized = videoURL(video);
   const exercises = data.exercises.filter(
     (e) => e.course_id === (saved?.id || id),
@@ -1111,7 +1108,7 @@ export function CourseEditor() {
                 p_data: {
                   title,
                   body,
-                  teaching_space_id: space,
+                  ...groups.payload(),
                   summary: fd.get("summary"),
                   chapter_label: fd.get("chapter"),
                   content_language: fd.get("language"),
@@ -1134,24 +1131,7 @@ export function CourseEditor() {
                 maxLength={200}
               />
             </Field>
-            <Field label="Groupe pédagogique">
-              <select
-                value={space}
-                onChange={(e) => setSpace(e.target.value)}
-                required
-              >
-                {data.teaching_spaces
-                  .filter((s) => s.is_active)
-                  .map((s) => {
-                    const i = spaceInfo(data, s);
-                    return (
-                      <option key={s.id} value={s.id}>
-                        {i.schoolClass?.name} · {i.subject?.label}
-                      </option>
-                    );
-                  })}
-              </select>
-            </Field>
+            <TeachingGroups selection={groups} />
             <div className="grid-2">
               <Field label="Chapitre">
                 <input
@@ -1169,7 +1149,7 @@ export function CourseEditor() {
                 </select>
               </Field>
             </div>
-            <Field label="Résumé">
+            <Field label="Résumé (facultatif)">
               <textarea
                 name="summary"
                 rows={2}
@@ -1177,7 +1157,7 @@ export function CourseEditor() {
               />
             </Field>
             <RichTextEditor
-              label="Contenu du cours"
+              label="Contenu du cours (facultatif)"
               value={body}
               onChange={setBody}
             />
@@ -1216,7 +1196,6 @@ export function CourseEditor() {
             <div className="publication-checklist">
               {[
                 [!!title.trim(), "Un titre clair"],
-                [!!body.trim(), "Un contenu exploitable"],
                 [!!normalized, "Une vidéo valide"],
                 [exercises.length > 0, "Au moins un exercice"],
               ].map(([valid, text]) => (
@@ -1228,7 +1207,12 @@ export function CourseEditor() {
             </div>
             <Button
               disabled={
-                !saved || !title || !body || !normalized || !exercises.length
+                !saved ||
+                groups.ids.length !== audienceIds(saved).length ||
+                groups.ids.some((id) => !audienceIds(saved).includes(id)) ||
+                !title ||
+                !normalized ||
+                !exercises.length
               }
               onClick={async () => {
                 try {
@@ -1365,7 +1349,7 @@ export function ExerciseEditor() {
       <PageHeader
         eyebrow={course.title}
         title={e ? "Modifier l’exercice" : "Ajouter un exercice"}
-        description="Une consigne claire, un cadre pour progresser."
+        description={`Cet exercice sera partagé avec les groupes du cours : ${audienceClasses(data, course)}.`}
         back={`/prof/cours/${course.id}`}
       />
       <Panel>

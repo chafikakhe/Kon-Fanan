@@ -281,17 +281,23 @@ test("création de classe et publication complète cours/exercice", async ({
   await expect(page.locator("main h1")).toHaveText("Classe de recette");
   await login(page, "teacher");
   await page.goto("/prof/cours/nouveau");
+  const groupPicker = page.getByLabel("Groupes destinataires");
+  await groupPicker.selectOption(id(70));
+  await groupPicker.selectOption(id(72));
+  const selected = page.getByRole("list", { name: "Groupes sélectionnés" });
+  await expect(selected.getByRole("listitem")).toHaveCount(2);
+  await selected.getByRole("button").last().click();
+  await expect(selected.getByRole("listitem")).toHaveCount(1);
+  await groupPicker.selectOption(id(72));
   await page
     .getByLabel("Titre du cours", { exact: true })
     .fill("Cours de recette — équations");
-  await page
-    .getByLabel("Résumé", { exact: true })
-    .fill("Un exemple de cours pour tester la publication.");
-  await page
-    .getByLabel("Contenu du cours", { exact: true })
-    .fill(
-      "## Une idée essentielle\n\nRésoudre une équation permet de trouver une inconnue.",
-    );
+  await expect(
+    page.getByLabel("Résumé (facultatif)", { exact: true }),
+  ).toHaveValue("");
+  await expect(
+    page.getByLabel("Contenu du cours (facultatif)", { exact: true }),
+  ).toHaveValue("");
   await page
     .getByLabel("Lien vidéo YouTube ou Vimeo")
     .fill("https://youtu.be/abcdefghijk");

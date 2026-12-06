@@ -44,6 +44,7 @@ import {
 } from "../lib/packs";
 import { date, errorMessage, roleLabel, rolePath } from "../lib/utils";
 import { EnrollmentSteps } from "../components/EnrollmentStart";
+import { TrackBadge } from "../components/TrackBadge";
 
 export function DiscoveryLayout() {
   const { user, demo } = useApp(),
@@ -101,42 +102,55 @@ export function CatalogPage() {
     [offset, setOffset] = useState(0);
   const query = id ? { ...j, course: id } : j;
   const { catalog, loading, error, retry } = useCatalog(query, offset);
-  useEffect(() => setOffset(0), [j.level, j.subject, id]);
+  useEffect(() => setOffset(0), [j.level, j.track, j.subject, id]);
   if (loading) return <Loading />;
   if (error) return <CatalogError error={error} retry={retry} />;
   if (!catalog) return null;
   const level = catalog.levels.find((l) => l.id === catalog.level_id),
     subject = catalog.subjects.find((s) => s.id === catalog.subject_id),
     course = id ? catalog.courses[0] : undefined;
+  const track = catalog.tracks.find((t) => t.id === j.track);
+  const chooseTrack = catalog.tracks.length > 0 && !track && !id;
   const context: Journey = {
     level: catalog.level_id || undefined,
+    track: track?.id,
     subject: catalog.subject_id || undefined,
     course: course?.id,
   };
   return (
     <>
       <nav className="discovery-steps" aria-label="Ton parcours">
-        <Link to="/decouvrir">1. Niveau</Link>
-        <span>›</span>
-        {level ? (
-          <Link to={journeyURL("/decouvrir", { level: level.id })}>
-            2. {level.label}
-          </Link>
-        ) : (
-          <span>2. Matière</span>
+        <Link to="/decouvrir">Niveau</Link>
+        {level && (
+          <>
+            <span>›</span>
+            <Link to={journeyURL("/decouvrir", { level: level.id })}>
+              {level.label}
+            </Link>
+          </>
         )}
-        <span>›</span>
-        {subject ? (
-          <Link
-            to={journeyURL("/decouvrir", {
-              level: level?.id,
-              subject: subject.id,
-            })}
-          >
-            3. {subject.label}
-          </Link>
-        ) : (
-          <span>3. Cours</span>
+        {track && (
+          <>
+            <span>›</span>
+            <Link
+              to={journeyURL("/decouvrir", {
+                level: level?.id,
+                track: track.id,
+              })}
+            >
+              {track.label}
+            </Link>
+          </>
+        )}
+        {subject && !chooseTrack && (
+          <>
+            <span>›</span>
+            <Link
+              to={journeyURL("/decouvrir", { ...context, course: undefined })}
+            >
+              {subject.label}
+            </Link>
+          </>
         )}
       </nav>
       <PageHeader
@@ -144,11 +158,13 @@ export function CatalogPage() {
         title={
           id
             ? course?.title || "Cours indisponible"
-            : subject
-              ? `Les cours de ${subject.label}`
-              : level
-                ? "Choisis ta matière"
-                : "Quel est ton niveau ?"
+            : chooseTrack
+              ? "Choisis ta filière"
+              : subject
+                ? `Les cours de ${subject.label}`
+                : level
+                  ? "Choisis ta matière"
+                  : "Quel est ton niveau ?"
         }
         description={
           id
@@ -174,14 +190,16 @@ export function CatalogPage() {
                 title={course.title}
               />
               <CourseBook key={course.id} courseId={course.id} discovery />
-              <Panel>
-                <div
-                  className="lesson-body"
-                  dir={course.content_language === "ar" ? "rtl" : "auto"}
-                >
-                  <Markdown>{course.body}</Markdown>
-                </div>
-              </Panel>
+              {course.body.trim() && (
+                <Panel>
+                  <div
+                    className="lesson-body"
+                    dir={course.content_language === "ar" ? "rtl" : "auto"}
+                  >
+                    <Markdown>{course.body}</Markdown>
+                  </div>
+                </Panel>
+              )}
             </div>
             <section
               className="stack course-practice"
@@ -244,6 +262,18 @@ export function CatalogPage() {
             </Link>
           ))}
         </div>
+      ) : chooseTrack ? (
+        <div className="track-badge-grid">
+          {catalog.tracks.map((t) => (
+            <Link
+              className="track-badge"
+              key={t.id}
+              to={journeyURL("/decouvrir", { level: level.id, track: t.id })}
+            >
+              <TrackBadge label={t.label} />
+            </Link>
+          ))}
+        </div>
       ) : !subject ? (
         <>
           <div className="discovery-grid">
@@ -253,6 +283,7 @@ export function CatalogPage() {
                 key={s.id}
                 to={journeyURL("/decouvrir", {
                   level: level.id,
+                  track: track?.id,
                   subject: s.id,
                 })}
               >
@@ -271,7 +302,7 @@ export function CatalogPage() {
           )}
           <ButtonLink
             variant="secondary"
-            to={journeyURL("/packs", { level: level.id })}
+            to={journeyURL("/packs", { level: level.id, track: track?.id })}
           >
             Consulter les packs
           </ButtonLink>
@@ -286,17 +317,19 @@ export function CatalogPage() {
                   <Link
                     to={journeyURL(`/decouvrir/cours/${c.id}`, {
                       level: level.id,
+                      track: track?.id,
                       subject: subject.id,
                     })}
                   >
                     {c.title}
                   </Link>
                 </h2>
-                <p>{c.summary}</p>
+                {c.summary.trim() && <p>{c.summary}</p>}
                 <span className="muted">Avec {c.teacher_name}</span>
                 <ButtonLink
                   to={journeyURL(`/decouvrir/cours/${c.id}`, {
                     level: level.id,
+                    track: track?.id,
                     subject: subject.id,
                   })}
                 >
@@ -342,9 +375,13 @@ function CatalogError({ error, retry }: { error: string; retry: () => void }) {
   );
 }
 export function ExerciseEntry() {
+  const journey = readJourney(useLocation().search);
   const { id } = useParams(),
     { user, loading: accountLoading, data, demo } = useApp();
-  const { catalog, loading, error, retry } = useCatalog({ exercise: id }),
+  const { catalog, loading, error, retry } = useCatalog({
+      ...journey,
+      exercise: id,
+    }),
     [allowed, setAllowed] = useState<boolean | null>(null),
     [accessRetry, setAccessRetry] = useState(0),
     [accessError, setAccessError] = useState("");
@@ -399,6 +436,7 @@ export function ExerciseEntry() {
         level: catalog.level_id!,
         subject: catalog.subject_id!,
         course: catalog.course_id!,
+        track: journey.track,
         exercise: catalog.exercise_id,
       })}
     />
@@ -488,11 +526,14 @@ export function PacksPage() {
     ),
     offer = catalog.packs.find((p) => p.id === j.pack),
     available = catalog.subjects;
+  const track = catalog.tracks.find((t) => t.id === j.track);
+  const needsTrack = catalog.tracks.length > 0 && !track;
   const chosen = (
     selection ?? (catalog.subject_id ? [catalog.subject_id] : [])
   ).filter((id) => available.some((s) => s.id === id));
   const valid =
     !!level &&
+    !needsTrack &&
     !!offer &&
     offer.is_active &&
     available.length >= offer.subject_count &&
@@ -557,7 +598,9 @@ export function PacksPage() {
           order
             ? "Ta demande de pack"
             : offer
-              ? "Choisis tes matières"
+              ? needsTrack
+                ? "Choisis ta filière"
+                : "Choisis tes matières"
               : "Choisis ton pack"
         }
         description="Un prix total clair. Les cours, les exercices et les séances live des matières que tu choisis."
@@ -565,6 +608,7 @@ export function PacksPage() {
           context.course
             ? journeyURL(`/decouvrir/cours/${context.course}`, {
                 level: context.level,
+                track: context.track,
                 subject: context.subject,
               })
             : "/decouvrir"
@@ -771,11 +815,41 @@ export function PacksPage() {
                   ))}
                 </div>
               </section>
+              {level && catalog.tracks.length > 0 && (
+                <section className="level-picker">
+                  <h2>Ta filière</h2>
+                  <div className="track-badge-grid">
+                    {catalog.tracks.map((t) => (
+                      <button
+                        type="button"
+                        key={t.id}
+                        className="track-badge"
+                        aria-pressed={track?.id === t.id}
+                        onClick={() => {
+                          if (t.id !== track?.id)
+                            navigate(
+                              journeyURL("/packs", {
+                                level: level.id,
+                                pack: offer.id,
+                                track: t.id,
+                              }),
+                            );
+                        }}
+                      >
+                        <TrackBadge
+                          label={t.label}
+                          selected={track?.id === t.id}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
               {!level ? (
                 <Notice>
                   Choisis ton niveau pour afficher les matières disponibles.
                 </Notice>
-              ) : (
+              ) : needsTrack ? null : (
                 <div
                   className="split-layout pack-selection"
                   ref={subjectsSection}

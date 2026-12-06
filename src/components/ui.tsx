@@ -21,15 +21,17 @@ import { statusLabel } from "../lib/utils";
 export function Logo({
   compact = false,
   stacked = false,
+  label = "motafawiq.ma, accueil",
 }: {
   compact?: boolean;
   stacked?: boolean;
+  label?: string;
 }) {
   return (
     <Link
       to="/"
       className={`logo${compact ? " logo-compact" : ""}${stacked ? " logo-stacked" : ""}`}
-      aria-label="motafawiq.ma, accueil"
+      aria-label={label}
     >
       <img
         src={`/branding/${compact ? "symbol" : stacked ? "logo" : "logo-horizontal"}.png`}
@@ -173,11 +175,15 @@ export function Notice({
     </div>
   );
 }
-export function Loading() {
+export function Loading({
+  label = "Chargement de votre espace…",
+}: {
+  label?: string;
+}) {
   return (
     <div className="loading" role="status">
-      <LoaderCircle className="spin" />
-      <span>Chargement de votre espace…</span>
+      <LoaderCircle className="spin" aria-hidden="true" />
+      <span>{label}</span>
     </div>
   );
 }

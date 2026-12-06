@@ -24,6 +24,14 @@ for (const width of [1440, 390]) {
       page.getByRole("link", { name: "Connexion Google", exact: true }),
     ).toHaveCount(0);
     await page.goto("/prof/seances/nouvelle");
+    const groups = page.getByLabel("Groupes destinataires");
+    await groups.selectOption({ index: 1 });
+    await groups.selectOption({ index: 1 });
+    await expect(
+      page
+        .getByRole("list", { name: "Groupes sélectionnés" })
+        .getByRole("listitem"),
+    ).toHaveCount(2);
     await page
       .getByLabel("Titre", { exact: true })
       .fill("Révision Meet manuel");
