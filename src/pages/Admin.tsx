@@ -20,6 +20,11 @@ import {
   Copy,
   Settings2,
 } from "lucide-react";
+import {
+  useRegistrationRPC,
+  type RegistrationCatalog,
+} from "../lib/registration";
+import { RegistrationInbox } from "./RegistrationAdmin";
 import { admissionInbox, admissionDestination } from "../lib/admissions";
 import { useApp } from "../app/AppProvider";
 import {
@@ -467,12 +472,25 @@ export function AdminDashboard() {
 }
 
 export function Admissions() {
+  const { demo } = useApp();
+  if (demo) return <LegacyAdmissions />;
+  return (
+    <>
+      <RegistrationInbox />
+      <details className="panel">
+        <summary>Packs et anciennes demandes</summary>
+        <LegacyAdmissions />
+      </details>
+    </>
+  );
+}
+function LegacyAdmissions() {
   const { data } = useApp();
   const [tab, setTab] = useState("pending"),
     [query, setQuery] = useState(""),
     [levelId, setLevel] = useState(""),
     [page, setPage] = useState(1);
-  const inbox = admissionInbox(data);
+  const inbox = admissionInbox(data).filter((a) => a.kind !== "application");
   const list = inbox
     .filter(
       (a) =>
@@ -652,7 +670,7 @@ export function AdmissionDetail() {
             <dl className="detail-list">
               <div>
                 <dt>Classe souhaitée</dt>
-                <dd>{classOf(data, a.requested_class_id)}</dd>
+                <dd>{classOf(data, a.requested_class_id || undefined)}</dd>
               </div>
               <div>
                 <dt>Demande déposée</dt>
@@ -959,7 +977,14 @@ export function ClassEditor() {
   const { id } = useParams();
   const { data, mutate, notify } = useApp();
   const navigate = useNavigate();
+  const curriculum = useRegistrationRPC<RegistrationCatalog>(
+    "registration_catalog",
+  );
   const c = data.classes.find((x) => x.id === id);
+  const [selectedLevel, setSelectedLevel] = useState(
+    c?.level_id || data.levels[0]?.id || "",
+  );
+  const [selectedTrack, setSelectedTrack] = useState(c?.track_id || "");
   const [name, setName] = useState(c?.name || ""),
     [capacity, setCapacity] = useState(c?.capacity || 50),
     [subjects, setSubjects] = useState<string[]>(
@@ -969,6 +994,8 @@ export function ClassEditor() {
     );
   useEffect(() => {
     if (c) {
+      setSelectedLevel(c.level_id);
+      setSelectedTrack(c.track_id || "");
       setName(c.name);
       setCapacity(c.capacity);
       setSubjects(
@@ -995,7 +1022,8 @@ export function ClassEditor() {
                 p_data: {
                   name,
                   capacity,
-                  level_id: formValue(form, "level_id"),
+                  level_id: selectedLevel,
+                  track_id: selectedTrack || null,
                   academic_year_id:
                     c?.academic_year_id || formValue(form, "year"),
                   subject_ids: subjects,
@@ -1024,7 +1052,11 @@ export function ClassEditor() {
                 <select
                   name="level_id"
                   required
-                  defaultValue={c?.level_id || data.levels[0]?.id}
+                  value={selectedLevel}
+                  onChange={(e) => {
+                    setSelectedLevel(e.target.value);
+                    setSelectedTrack("");
+                  }}
                 >
                   {data.levels
                     .filter((l) => l.is_active)
@@ -1035,6 +1067,26 @@ export function ClassEditor() {
                     ))}
                 </select>
               </Field>
+              {!!curriculum.value?.tracks.some(
+                (t) => t.level_id === selectedLevel,
+              ) && (
+                <Field label="Filière de la classe">
+                  <select
+                    aria-label="Filière de la classe"
+                    value={selectedTrack}
+                    onChange={(e) => setSelectedTrack(e.target.value)}
+                  >
+                    <option value="">Sans filière</option>
+                    {curriculum.value.tracks
+                      .filter((t) => t.level_id === selectedLevel)
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.label}
+                        </option>
+                      ))}
+                  </select>
+                </Field>
+              )}
               <Field label="Année scolaire">
                 <select
                   name="year"
@@ -1142,17 +1194,23 @@ function AssignmentModal({
   const [selectedTeacher, setTeacher] = useState(teacherId ?? "");
   const [classes, setClasses] = useState(classId ? [classId] : []);
   const [selection, setSelection] = useState<string[]>([]);
-  const activeClasses = data.classes
-    .filter((c) => c.status === "active")
-    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
   const assigned = new Set(
     data.teaching_spaces
-      .filter((s) => s.teacher_id === selectedTeacher && s.is_active)
+      .filter((s) => s.is_active)
       .map((s) => s.class_subject_id),
   );
   const available = data.class_subjects.filter(
     (cs) => cs.is_active && !assigned.has(cs.id),
   );
+  const availableClassIds = new Set(available.map((cs) => cs.class_id));
+  const remainingClasses = data.classes
+    .filter(
+      (c) =>
+        c.status === "active" &&
+        !classes.includes(c.id) &&
+        availableClassIds.has(c.id),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
   const selected = selection.filter((id) =>
     available.some((cs) => cs.id === id && classes.includes(cs.class_id)),
   );
@@ -1178,24 +1236,23 @@ function AssignmentModal({
       >
         <Field label="Ajouter une classe">
           <select
+            disabled={!remainingClasses.length}
             value=""
             onChange={(e) => {
               const id = e.currentTarget.value;
               if (id) setClasses((ids) => [...ids, id]);
             }}
           >
-            <option value="">Choisir une classe</option>
-            {activeClasses
-              .filter(
-                (c) =>
-                  !classes.includes(c.id) &&
-                  available.some((cs) => cs.class_id === c.id),
-              )
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+            <option value="">
+              {remainingClasses.length
+                ? "Choisir une classe"
+                : "Aucune autre classe avec une matière disponible"}
+            </option>
+            {remainingClasses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
           </select>
         </Field>
         {classes.map((id) => (
@@ -3194,8 +3251,9 @@ function TransferCourse({
         </Field>
         {!targets.length && (
           <Notice>
-            Aucun autre professeur actif n’est affecté à cette matière de
-            classe. Ajoutez une affectation avant le transfert.
+            Pour transférer ce cours, retirez l’affectation actuelle si elle
+            est encore active, puis affectez le nouveau professeur à cette
+            matière de la classe.
           </Notice>
         )}
         <Field label="Motif du transfert">

@@ -25,8 +25,10 @@ import {
 } from "lucide-react";
 import { Markdown, RichTextEditor } from "../components/RichText";
 import { Resources } from "../components/Resources";
+import { RegistrationStatus } from "./Registration";
 import { StudentPacks } from "./Discovery";
 import { CourseVideo, CourseBook } from "../components/CourseMedia";
+import { CourseRegistrationLink } from "../components/CourseRegistrationLink";
 import { useApp } from "../app/AppProvider";
 import {
   Panel,
@@ -193,6 +195,9 @@ export function StudentDashboard() {
         c.status === "published" &&
         new Date(c.closes_at).getTime() > Date.now(),
     );
+  const registration = data.admission_requests
+    .filter((a) => a.student_id === user!.id && a.level_id)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   return (
     <>
       <PageHeader
@@ -205,6 +210,22 @@ export function StudentDashboard() {
           </>
         }
       />
+      {registration && <RegistrationStatus id={registration.id} />}
+      {!registration &&
+        !enrollment &&
+        data.account_access.some(
+          (a) => a.user_id === user!.id && a.requires_class_assignment,
+        ) && (
+          <Panel title="Complète ton inscription">
+            <Notice>
+              Choisis tes informations pédagogiques pour que l’administration
+              puisse examiner ta demande et t’affecter à une classe.
+            </Notice>
+            <ButtonLink to="/inscription">
+              Compléter ma demande d’inscription
+            </ButtonLink>
+          </Panel>
+        )}
       <StudentPacks compact />
       <div className="dashboard-main-grid">
         <Panel className="continue-panel">
@@ -932,6 +953,7 @@ export function CourseReader() {
   return (
     <>
       <PageHeader
+        action={<CourseRegistrationLink />}
         eyebrow={`${info.subject?.label} / ${course.chapter_label || "Leçon"}`}
         title={course.title}
         description={

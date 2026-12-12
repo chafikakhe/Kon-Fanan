@@ -281,6 +281,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const r = await supabase!.rpc(name, params);
       if (r.error) {
+        if (r.error.message === "CLASS_SUBJECT_ALREADY_ASSIGNED")
+          await refresh();
         const message = errorMessage(r.error.message);
         throw Error(
           message === r.error.message

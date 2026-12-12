@@ -2477,6 +2477,501 @@ check(
     revised.summary === "",
   "Un cours publié peut être enregistré sans contenu écrit ni résumé",
 );
+
+await root();
+for (const migration of [
+  "0013_curriculum_catalog",
+  "0014_curriculum_classes",
+  "0015_bulk_teacher_assignments",
+  "0016_fix_bulk_assignment_reference",
+  "0017_registration_workflow",
+  "0018_exclusive_teacher_assignments",
+]) {
+  await db.exec(
+    await readFile(
+      new URL(`../supabase/migrations/${migration}.sql`, import.meta.url),
+      "utf8",
+    ),
+  );
+  check(
+    true,
+    `Migration ${migration} appliquée sans perte des données existantes`,
+  );
+}
+await as(null, "anon");
+const registrationCatalog = await call("registration_catalog");
+check(
+  registrationCatalog.tracks.length > 0 && registrationCatalog.links.length > 0,
+  "Catalogue d’inscription anonyme provenant de la base",
+);
+await rejects(
+  () => call("registration_inbox"),
+  /permission denied/,
+  "Anonyme ne lit pas les demandes",
+);
+await root();
+const physical = await one(
+  "select t.* from public.curriculum_tracks t join public.levels l on l.id=t.level_id where l.code='3AL' and t.label='Sciences physiques'",
+);
+const chosenSubjects = (
+  await sql(
+    "select subject_id from public.curriculum_subjects where track_id=$1 order by subject_id limit 2",
+    [physical.id],
+  )
+).map((r) => r.subject_id);
+const newStudent = uid(9500),
+  newStudent2 = uid(9501),
+  rejectedStudent = uid(9502);
+const personal = {
+  name: "Nouvel étudiant",
+  email: "new@example.test",
+  phone: "+212612345678",
+  guardian_name: "Parent",
+  guardian_phone: "+212612345679",
+};
+const metadata = {
+  display_name: personal.name,
+  whatsapp_number: personal.phone,
+  registration: {
+    level_id: physical.level_id,
+    track_id: physical.id,
+    subject_ids: chosenSubjects,
+    personal_info: personal,
+  },
+};
+for (const id of [newStudent, newStudent2, rejectedStudent])
+  await sql(
+    "insert into auth.users(id,email,raw_user_meta_data) values($1,$2,$3)",
+    [id, `${id}@example.test`, JSON.stringify(metadata)],
+  );
+const registration = await one(
+  "select * from public.admission_requests where student_id=$1",
+  [newStudent],
+);
+check(
+  registration.status === "pending" &&
+    registration.requested_class_id === null &&
+    registration.status_history.length === 1,
+  "Auth crée atomiquement la demande en attente sans classe ni session",
+);
+await rejects(
+  () =>
+    sql(
+      "insert into auth.users(id,email,raw_user_meta_data) values($1,'bad@example.test',$2)",
+      [
+        uid(9599),
+        JSON.stringify({
+          ...metadata,
+          registration: { ...metadata.registration, subject_ids: [math.id] },
+        }),
+      ],
+    ),
+  /INVALID_SUBJECTS/,
+  "Le trigger Auth refuse une matière incompatible",
+);
+check(
+  !(await one("select id from public.profiles where id=$1", [uid(9599)])),
+  "Échec du catalogue : aucun profil orphelin",
+);
+await as(newStudent);
+check(
+  (await sql("select id from public.admission_requests")).length === 1,
+  "RLS : l’étudiant ne lit que sa demande",
+);
+await rejects(
+  () => call("review_registration", [registration.id, "admitted"]),
+  /ACCESS_DENIED/,
+  "Un étudiant ne valide pas son admission",
+);
+await root();
+const otherRegistration = await one(
+  "select id from public.admission_requests where student_id=$1",
+  [newStudent2],
+);
+await as(newStudent);
+await rejects(
+  () => call("registration_detail", [otherRegistration.id]),
+  /ACCESS_DENIED/,
+  "Un étudiant ne consulte pas le dossier d’un autre",
+);
+await rejects(
+  () => call("request_admission", [school.id]),
+  /WORKFLOW_CHANGED/,
+  "L’ancien choix de classe étudiant est fermé",
+);
+await rejects(
+  () =>
+    call("submit_registration", [
+      physical.level_id,
+      null,
+      chosenSubjects,
+      personal,
+    ]),
+  /INVALID_CURRICULUM/,
+  "La filière est obligatoire lorsque le niveau en propose",
+);
+check(
+  (
+    await call("submit_registration", [
+      physical.level_id,
+      physical.id,
+      chosenSubjects,
+      personal,
+    ])
+  ).id === registration.id,
+  "Soumission répétée : même demande sans doublon",
+);
+await as(admin);
+await rejects(
+  () =>
+    call("decide_admission", [registration.id, "accepted", school.id, [cs.id]]),
+  /WORKFLOW_CHANGED/,
+  "L’ancienne admission ne contourne pas le nouveau workflow",
+);
+check(
+  (
+    await call("registration_inbox", [
+      "nouvel",
+      physical.level_id,
+      physical.id,
+      chosenSubjects[0],
+      "pending",
+      0,
+    ])
+  ).total === 3,
+  "Recherche et filtres serveur sur toutes les demandes",
+);
+await rejects(
+  () => call("assign_registration", [registration.id, school.id]),
+  /INVALID_STATUS/,
+  "Affectation interdite avant l’admission",
+);
+await call("review_registration", [registration.id, "admitted", "Bienvenue"]);
+check(
+  (
+    await sql("select id from public.class_enrollments where student_id=$1", [
+      newStudent,
+    ])
+  ).length === 0,
+  "L’admission ne crée aucune affectation",
+);
+await as(newStudent);
+check(
+  (await sql("select id from public.student_subject_access")).length === 0 &&
+    (await sql("select id from public.courses")).length === 0,
+  "Admission seule : aucun accès pédagogique",
+);
+await as(admin);
+const compatible = (await call("registration_detail", [registration.id]))
+  .classes[0];
+check(
+  !!compatible && compatible.teaching.length >= chosenSubjects.length,
+  "Propositions de classes avec matières, professeurs, capacité et emploi du temps",
+);
+await rejects(
+  () => call("assign_registration", [registration.id, school.id]),
+  /INCOMPATIBLE_CLASS/,
+  "Classe d’un autre niveau refusée",
+);
+await root();
+await sql("update public.classes set capacity=1 where id=$1", [compatible.id]);
+await as(admin);
+const assignedRegistration = await call("assign_registration", [
+  registration.id,
+  compatible.id,
+]);
+check(
+  assignedRegistration.status === "assigned",
+  "Affectation complète du groupe compatible",
+);
+check(
+  (await call("assign_registration", [registration.id, compatible.id]))
+    .accepted_enrollment_id === assignedRegistration.accepted_enrollment_id,
+  "Confirmation répétée sans double inscription",
+);
+await call("review_registration", [otherRegistration.id, "admitted"]);
+check(
+  (await call("registration_detail", [otherRegistration.id])).classes.every(
+    (c) => c.id !== compatible.id,
+  ),
+  "Les groupes complets ne sont pas proposés",
+);
+await rejects(
+  () => call("assign_registration", [otherRegistration.id, compatible.id]),
+  /CLASS_FULL/,
+  "La capacité est revalidée dans la transaction d’affectation",
+);
+check(
+  (
+    await sql("select id from public.class_enrollments where student_id=$1", [
+      newStudent2,
+    ])
+  ).length === 0,
+  "Classe complète : aucune affectation partielle persistée",
+);
+await root();
+const rejectedRequest = await one(
+  "select id from public.admission_requests where student_id=$1",
+  [rejectedStudent],
+);
+await as(admin);
+await rejects(
+  () => call("review_registration", [rejectedRequest.id, "rejected", " "]),
+  /REJECTION_REASON_REQUIRED/,
+  "Motif obligatoire pour refuser",
+);
+await call("review_registration", [
+  rejectedRequest.id,
+  "rejected",
+  "Dossier incomplet",
+]);
+await as(rejectedStudent);
+check(
+  (await call("registration_detail", [rejectedRequest.id])).public_message ===
+    "Dossier incomplet",
+  "Motif du refus visible seulement au propriétaire et à l’administration",
+);
+await as(newStudent);
+const assignedDetail = await call("registration_detail", [registration.id]);
+check(
+  assignedDetail.classes.length === 1 &&
+    assignedDetail.classes[0].id === compatible.id &&
+    assignedDetail.status_history.length === 3,
+  "Étudiant : classe réelle et historique pending → admitted → assigned",
+);
+const granted = await sql(
+  "select a.class_subject_id from public.student_subject_access a join public.class_enrollments e on e.id=a.enrollment_id where e.student_id=$1 and a.status='active'",
+  [newStudent],
+);
+check(
+  granted.length === chosenSubjects.length &&
+    (await call("has_subject_access", [granted[0].class_subject_id])),
+  "Accès aux seules matières affectées",
+);
+await as(admin);
+await call("set_subject_access", [
+  assignedRegistration.accepted_enrollment_id,
+  granted[0].class_subject_id,
+  false,
+]);
+check(
+  (await call("registration_detail", [registration.id])).status ===
+    "partially_assigned",
+  "Révocation d’une matière : statut partiellement affecté synchronisé",
+);
+await call("set_subject_access", [
+  assignedRegistration.accepted_enrollment_id,
+  granted[0].class_subject_id,
+  true,
+]);
+check(
+  (await call("registration_detail", [registration.id])).status === "assigned",
+  "Restauration de la matière : affectation complète synchronisée",
+);
+await call("set_subject_access", [
+  assignedRegistration.accepted_enrollment_id,
+  granted[0].class_subject_id,
+  false,
+]);
+await call("assign_registration", [registration.id, compatible.id]);
+check(
+  (await call("registration_detail", [registration.id])).status === "assigned",
+  "L’affectation partielle se complète dans le groupe existant même plein",
+);
+await root();
+const unusedSubject = await one(
+  "select id from public.class_subjects where class_id=$1 and not(subject_id=any($2::uuid[])) limit 1",
+  [compatible.id, chosenSubjects],
+);
+await as(admin);
+await rejects(
+  () =>
+    call("set_subject_access", [
+      assignedRegistration.accepted_enrollment_id,
+      unusedSubject.id,
+      true,
+    ]),
+  /INVALID_SUBJECTS/,
+  "Un ancien outil ne peut ouvrir une matière non demandée",
+);
+const currentAssignedClass = await one(
+  "select row_version from public.classes where id=$1",
+  [compatible.id],
+);
+await rejects(
+  () =>
+    call("save_class", [
+      { track_id: null },
+      compatible.id,
+      currentAssignedClass.row_version,
+    ]),
+  /INCOMPATIBLE_CLASS/,
+  "La filière d’une classe déjà affectée ne peut être rendue incompatible",
+);
+await root();
+await sql("update public.class_subjects set is_active=false where id=$1", [
+  granted[0].class_subject_id,
+]);
+await as(admin);
+check(
+  (await call("registration_detail", [registration.id])).status ===
+    "partially_assigned",
+  "Désactivation d’une matière de classe : statut synchronisé",
+);
+await root();
+await sql("update public.class_subjects set is_active=true where id=$1", [
+  granted[0].class_subject_id,
+]);
+await as(admin);
+check(
+  (await call("registration_detail", [registration.id])).status === "assigned",
+  "Réactivation de la matière de classe : statut synchronisé",
+);
+await as(teacher);
+await rejects(
+  () => call("registration_inbox"),
+  /ACCESS_DENIED/,
+  "Un professeur ne lit pas les coordonnées des demandes",
+);
+await rejects(
+  () => call("assign_registration", [otherRegistration.id, compatible.id]),
+  /ACCESS_DENIED/,
+  "Un professeur ne peut affecter un étudiant",
+);
+await as(admin);
+const destination = await call("save_class", [
+  {
+    name: "Sciences physiques groupe transfert",
+    academic_year_id: year.id,
+    level_id: physical.level_id,
+    track_id: physical.id,
+    capacity: 10,
+    subject_ids: chosenSubjects,
+  },
+]);
+check(
+  destination.track_id === physical.id,
+  "L’éditeur de classe enregistre la filière dans la base",
+);
+const destinationSubjects = (
+  await sql(
+    "select id from public.class_subjects where class_id=$1 order by id",
+    [destination.id],
+  )
+).map((cs) => cs.id);
+const transferred = await call("transfer_student", [
+  assignedRegistration.accepted_enrollment_id,
+  destination.id,
+  destinationSubjects,
+]);
+check(
+  (await call("registration_detail", [registration.id])).classes.some(
+    (c) => c.id === destination.id,
+  ) && transferred.class_id === destination.id,
+  "Transfert existant : classe compatible et demande synchronisées",
+);
+await as(newStudent);
+check(
+  (
+    await sql(
+      "select id from public.class_enrollments where student_id=$1 and status='active'",
+      [newStudent],
+    )
+  ).length === 1 &&
+    (await call("has_subject_access", [destinationSubjects[0]])),
+  "Après transfert : une seule classe active et accès aux matières du nouveau groupe",
+);
+await root();
+const noMetadataStudent = uid(9590);
+await sql(
+  "insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,'no-curriculum@example.test',now(),$2)",
+  [
+    noMetadataStudent,
+    JSON.stringify({
+      display_name: "Compte incomplet",
+      whatsapp_number: "+212612345678",
+    }),
+  ],
+);
+const packClassSubject = await one(
+  "select id from public.class_subjects where class_id=$1 and subject_id=$2",
+  [destination.id, chosenSubjects[0]],
+);
+await as(admin);
+await call("set_pack_availability", ["pack-1", true]);
+await as(noMetadataStudent);
+const bypassOrder = await call("request_pack_order", [
+  "pack-1",
+  physical.level_id,
+  [chosenSubjects[0]],
+  uid(9591),
+]);
+await as(admin);
+await call("review_pack_order", [
+  bypassOrder.id,
+  "active",
+  "RECU-SECURITY-001",
+]);
+await as(noMetadataStudent);
+check(
+  !(await call("has_subject_access", [packClassSubject.id])),
+  "Un nouveau compte sans métadonnées ne contourne pas l’affectation via un pack validé",
+);
+check(
+  (
+    await call("submit_registration", [
+      physical.level_id,
+      physical.id,
+      chosenSubjects,
+      personal,
+    ])
+  ).status === "pending",
+  "Un compte activé par un pack peut compléter sa demande sans accès prématuré",
+);
+await as(manualStudent);
+check(
+  await call("has_subject_access", [manualCS.id]),
+  "Les anciennes affectations conservent leurs accès après la migration",
+);
+await as(admin);
+check(
+  (await call("assign_teacher_groups", [teacher, [cs.id]])) === 0 &&
+    (await call("assign_teacher", [teacher2, cs.id])).id === space2.id,
+  "Les deux affectations historiques restent en place et une répétition est sans effet",
+);
+await rejects(
+  () => call("assign_teacher", [manualTeacher, cs.id]),
+  /CLASS_SUBJECT_ALREADY_ASSIGNED/,
+  "Une matière déjà partagée avant la migration refuse tout professeur supplémentaire",
+);
+await call("assign_teacher", [teacher, cs.id, false]);
+await rejects(
+  () => call("assign_teacher", [teacher, cs.id]),
+  /CLASS_SUBJECT_ALREADY_ASSIGNED/,
+  "Une ancienne affectation ne peut pas être réactivée tant que la matière est occupée",
+);
+await call("assign_teacher", [teacher2, cs.id, false]);
+check(
+  (await call("assign_teacher", [teacher, cs.id])).id === space.id,
+  "Une matière libérée peut être réaffectée en réutilisant l’espace du professeur",
+);
+const [freeSubject, occupiedSubject] = destinationSubjects;
+await call("assign_teacher_groups", [teacher, [occupiedSubject]]);
+await rejects(
+  () =>
+    call("assign_teacher_groups", [teacher2, [freeSubject, occupiedSubject]]),
+  /CLASS_SUBJECT_ALREADY_ASSIGNED/,
+  "Un lot contenant une matière déjà affectée est refusé",
+);
+check(
+  (await call("assign_teacher_groups", [teacher2, [freeSubject]])) === 1,
+  "Le refus du lot laisse disponible l’autre matière de la même classe",
+);
+await call("assign_teacher", [teacher, occupiedSubject, false]);
+check(
+  (await call("assign_teacher_groups", [teacher2, [occupiedSubject]])) === 1,
+  "Un autre professeur peut prendre la matière après le retrait de son affectation",
+);
 await db.close();
 console.log(
   `\n${checks} vérifications PostgreSQL/RLS réussies. Aucun appel Google ou service Storage réel n’est simulé comme vérifié.`,

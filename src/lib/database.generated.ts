@@ -49,6 +49,7 @@ export type Database = {
       };
       account_access: {
         Row: {
+          requires_class_assignment: boolean;
           activated_at: string | null;
           created_at: string;
           role: string;
@@ -57,6 +58,7 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          requires_class_assignment?: boolean;
           activated_at?: string | null;
           created_at?: string;
           role?: string;
@@ -65,6 +67,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          requires_class_assignment?: boolean;
           activated_at?: string | null;
           created_at?: string;
           role?: string;
@@ -84,35 +87,50 @@ export type Database = {
       };
       admission_requests: {
         Row: {
+          level_id: string | null;
+          track_id: string | null;
+          subject_ids: string[];
+          personal_info: Json;
+          status_history: Json;
           accepted_enrollment_id: string | null;
           created_at: string;
           decided_at: string | null;
           decided_by: string | null;
           id: string;
           public_message: string;
-          requested_class_id: string;
+          requested_class_id: string | null;
           status: string;
           student_id: string;
         };
         Insert: {
+          level_id?: string | null;
+          track_id?: string | null;
+          subject_ids?: string[];
+          personal_info?: Json;
+          status_history?: Json;
           accepted_enrollment_id?: string | null;
           created_at?: string;
           decided_at?: string | null;
           decided_by?: string | null;
           id?: string;
           public_message?: string;
-          requested_class_id: string;
+          requested_class_id?: string | null;
           status?: string;
           student_id: string;
         };
         Update: {
+          level_id?: string | null;
+          track_id?: string | null;
+          subject_ids?: string[];
+          personal_info?: Json;
+          status_history?: Json;
           accepted_enrollment_id?: string | null;
           created_at?: string;
           decided_at?: string | null;
           decided_by?: string | null;
           id?: string;
           public_message?: string;
-          requested_class_id?: string;
+          requested_class_id?: string | null;
           status?: string;
           student_id?: string;
         };
@@ -248,6 +266,7 @@ export type Database = {
       };
       class_enrollments: {
         Row: {
+          admission_request_id: string | null;
           academic_year_id: string;
           class_id: string;
           ended_at: string | null;
@@ -257,6 +276,7 @@ export type Database = {
           student_id: string;
         };
         Insert: {
+          admission_request_id?: string | null;
           academic_year_id: string;
           class_id: string;
           ended_at?: string | null;
@@ -266,6 +286,7 @@ export type Database = {
           student_id: string;
         };
         Update: {
+          admission_request_id?: string | null;
           academic_year_id?: string;
           class_id?: string;
           ended_at?: string | null;
@@ -329,6 +350,7 @@ export type Database = {
       };
       classes: {
         Row: {
+          track_id: string | null;
           academic_year_id: string;
           capacity: number;
           created_at: string;
@@ -340,6 +362,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          track_id?: string | null;
           academic_year_id: string;
           capacity: number;
           created_at?: string;
@@ -351,6 +374,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          track_id?: string | null;
           academic_year_id?: string;
           capacity?: number;
           created_at?: string;
@@ -1478,6 +1502,36 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      registration_catalog: { Args: Record<PropertyKey, never>; Returns: Json };
+      submit_registration: {
+        Args: {
+          p_level_id: string;
+          p_track_id: string | null;
+          p_subject_ids: string[];
+          p_personal_info: Json;
+        };
+        Returns: Json;
+      };
+      review_registration: {
+        Args: { p_request_id: string; p_decision: string; p_message?: string };
+        Returns: Json;
+      };
+      assign_registration: {
+        Args: { p_request_id: string; p_class_id: string };
+        Returns: Json;
+      };
+      registration_detail: { Args: { p_request_id: string }; Returns: Json };
+      registration_inbox: {
+        Args: {
+          p_query?: string;
+          p_level_id?: string | null;
+          p_track_id?: string | null;
+          p_subject_id?: string | null;
+          p_status?: string;
+          p_offset?: number;
+        };
+        Returns: Json;
+      };
       admin_directory: {
         Args: { p_limit?: number; p_offset?: number };
         Returns: {

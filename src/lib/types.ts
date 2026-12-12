@@ -11,6 +11,7 @@ export interface Profile {
   preferred_language: string;
 }
 export interface Account {
+  requires_class_assignment?: boolean;
   user_id: string;
   role: Role;
   status: AccountStatus;
@@ -48,6 +49,7 @@ export interface Subject {
   is_active: boolean;
 }
 export interface SchoolClass {
+  track_id?: string | null;
   enrolled_count?: number;
   id: string;
   academic_year_id: string;
@@ -70,15 +72,19 @@ export interface Space {
   is_active: boolean;
 }
 export interface Admission {
+  level_id?: string | null;
+  track_id?: string | null;
+  subject_ids?: string[];
   id: string;
   student_id: string;
-  requested_class_id: string;
+  requested_class_id: string | null;
   status: string;
   created_at: string;
   public_message: string;
   decided_at?: string;
 }
 export interface Enrollment {
+  admission_request_id?: string | null;
   id: string;
   student_id: string;
   class_id: string;

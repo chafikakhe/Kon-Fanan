@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+export const passwordLength = { minLength: 12, maxLength: 128 } as const;
+
 export function generatePassword(): string {
   const groups = [
     "ABCDEFGHJKLMNPQRSTUVWXYZ",
@@ -34,9 +36,12 @@ export async function changeAccountPassword(
   verificationAuth: SupabaseClient["auth"],
 ) {
   if (!current) throw Error("Saisissez votre mot de passe actuel.");
-  if (password.length < 12 || password.length > 128)
+  if (
+    password.length < passwordLength.minLength ||
+    password.length > passwordLength.maxLength
+  )
     throw Error(
-      "Le nouveau mot de passe doit contenir entre 12 et 128 caractères.",
+      `Le nouveau mot de passe doit contenir entre ${passwordLength.minLength} et ${passwordLength.maxLength} caractères.`,
     );
   if (password !== confirmation)
     throw Error("Les nouveaux mots de passe ne correspondent pas.");

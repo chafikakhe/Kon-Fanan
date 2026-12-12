@@ -22,6 +22,12 @@ test("découverte publique, choix exact, connexion et demande sans faux paiement
   await page.getByRole("link", { name: /Mathématiques/ }).click();
   await page.getByRole("link", { name: "Ouvrir le cours" }).first().click();
   await expect(page.locator(".lesson-body")).toContainText(/.+/);
+  await page.getByRole("link", { name: "M’inscrire", exact: true }).click();
+  await expect(page).toHaveURL(/\/inscription$/);
+  await expect(
+    page.getByRole("heading", { name: "Demande d’inscription" }),
+  ).toBeVisible();
+  await page.goBack();
   const exercise = page.locator(".exercise-list a").first();
   const destination = await exercise.getAttribute("href");
   await exercise.click();
@@ -47,29 +53,24 @@ test("découverte publique, choix exact, connexion et demande sans faux paiement
     "180 DH",
   );
   await expect(proceed).toBeEnabled();
-  const before = new URL(page.url());
   await proceed.click();
-  await expect(page).toHaveURL(/\/inscription\?etape=compte$/);
+  await expect(page).toHaveURL(/\/inscription\?/);
+  const checkout = new URL(page.url()).search;
   await expect(page.getByLabel("Classe souhaitée")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Créer mon compte" }),
-  ).toBeEnabled();
+    page.getByText(/Ce parcours nécessite la connexion à Supabase/),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Se connecter", exact: true }).click();
   await page
     .locator(".demo-login")
     .getByRole("button", { name: "Étudiant" })
     .click();
-  await expect(page).toHaveURL(/\/packs\?/);
-  const after = new URL(page.url());
-  for (const k of [
-    "level",
-    "subject",
-    "course",
-    "exercise",
-    "pack",
-    "subjects",
-  ])
-    expect(after.searchParams.get(k)).toBe(before.searchParams.get(k));
+  await expect(page).toHaveURL(/\/etudiant$/);
+  await expect(
+    page.getByRole("heading", { name: /Bonjour Salma/ }),
+  ).toBeVisible();
+  // The student can still explicitly open the chosen offer and order it.
+  await page.goto(`/packs${checkout}`);
   await expect(
     page.getByLabel("Physique-chimie", { exact: true }),
   ).toBeChecked();

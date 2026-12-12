@@ -2,11 +2,11 @@
 
 ## Parcours livré
 
-« Commencer » ouvre directement `/packs`. Le visiteur voit les offres actives avant de renseigner son niveau. Après choix d’un pack, l’étape « Matières » demande le niveau puis exactement le nombre de matières prévu par l’offre. Le récapitulatif conserve le prix total, le niveau et les matières.
+« Commencer » ouvre directement le formulaire sur `/inscription`. Le lien « Packs » ouvre `/packs`, où le visiteur voit les offres actives avant de renseigner son niveau. Après choix d’un pack, l’étape « Matières » demande le niveau puis exactement le nombre de matières prévu par l’offre. Le récapitulatif conserve le prix total, le niveau et les matières.
 
 Les niveaux apparaissent sous forme de cartes entièrement cliquables, dans l’ordre du catalogue. Le clic sélectionne le niveau et affiche ses matières disponibles ; les matières précédemment choisies sont réinitialisées lors d’un changement de niveau. Le panneau latéral « Modes de paiement » présente Cash Plus, Wafacash et le virement bancaire. Il précise que le compte et les matières sont activés après réception et validation du règlement, et qu’une séance d’essai peut être demandée avec le professeur d’une matière choisie. Ce texte ne crée aucun paiement ni réservation automatique et n’ouvre aucun droit d’accès avant validation.
 
-Le CTA « Connexion » de la landing ouvre `/inscription`, avec un grand bouton « Sign in » (création de compte) et un lien distinct « Se connecter » pour les comptes existants. Ce bouton lance le même parcours packs avec une translation ; la préférence de réduction des animations supprime cet effet. Le formulaire d’inscription n’apparaît qu’après sélection du pack et des matières, sur `/inscription?etape=compte`. Les choix sont conservés au rechargement et lors du retour à une étape précédente.
+Le visiteur qui poursuit depuis un pack retrouve son niveau, sa filière et ses matières dans le formulaire. L’inscription ouverte depuis l’accueil commence avec des choix vides.
 
 La page d’accueil affiche directement les niveaux actifs du catalogue sous « Choisis ton niveau ». Chaque ligne ouvre `/decouvrir?level=…` pour choisir une matière, puis consulter les cours publiés de ses professeurs actifs. `/decouvrir` conserve aussi la liste des niveaux. `/decouvrir/cours/:id` expose le contenu et la vidéo du cours ainsi que les titres des exercices. Les PDF attachés au cours sont maintenant lisibles sous sa vidéo via un accès public borné au cours publié : voir [COURSE_READER.md](COURSE_READER.md). Les consignes, pièces jointes d’exercice/copies et liens live ne font pas partie du catalogue public. Les listes de cours sont paginées par 24.
 
@@ -27,8 +27,8 @@ Aucun prestataire de paiement n’existait dans le projet. Le bouton de poursuit
 Le mode livré est **demande avec vérification administrative du règlement**. L’interface l’annonce avant envoi et après enregistrement. Elle n’affiche jamais un paiement réussi à partir d’un clic ou d’une URL.
 
 1. Choix du pack, nombre exact de matières et récapitulatif du prix total.
-2. Inscription Supabase avec nom, email, mot de passe et WhatsApp, sans confirmation par email. L’inscription ne nécessite pas de classe choisie à l’avance. Un lien « Se connecter » permet aux comptes existants de reprendre les mêmes choix.
-3. Lors de la création du compte, la demande de pack est enregistrée avec la clé d’idempotence de la sélection. Pour un compte existant, « Envoyer ma demande d’achat » la confirme. Le serveur recalcule le prix depuis l’offre et valide les matières et leur niveau. Statut `pending_review`, aucun droit nouveau. Si l’enregistrement du pack échoue après création du compte, la sélection est conservée et l’étudiant retourne au récapitulatif pour réessayer sans recréer son compte.
+2. Le lien d’inscription reprend le pack et les matières sélectionnés. Le lien « Se connecter » ouvre l’espace personnel des comptes actifs. Les étudiants en attente retrouvent leur dossier d’admission.
+3. Lors de la création du compte avec une session, la demande de pack est enregistrée avec la clé d’idempotence de la sélection. Si le compte attend une confirmation ou si l’enregistrement de la commande échoue, l’étudiant peut reprendre son choix depuis son dossier d’admission dans le même navigateur. Pour un compte existant, « Envoyer ma demande d’achat » confirme le choix depuis la page du pack. Le serveur recalcule le prix et valide les matières et leur niveau. La commande prend le statut `pending_review`.
 4. L’étudiant contacte l’administration avec la référence affichée pour connaître les modalités de règlement hors application.
 5. `/admin/packs` exige une référence vérifiable et une confirmation de contrôle du montant avant activation. Seul un administrateur actif peut appeler la RPC de validation. Activation, audit et notification sont atomiques ; un compte étudiant en attente est activé à cette étape. Un compte suspendu, archivé ou rejeté n’est pas réactivé par ce mécanisme.
 6. L’étudiant actualise le statut pour reprendre son exercice ou ouvrir ses matières. Les packs et demandes apparaissent dans l’espace étudiant et sur l’écran d’admission en attente.
@@ -63,7 +63,7 @@ npx supabase db push --linked --yes
 npm run build
 ```
 
-Avant publication, autoriser l’URL Auth `/auth/callback` et ses paramètres de retour sur le domaine réel. Le code valide l’origine et limite la destination à `/packs`. Ne pas modifier les secrets Google pour cette évolution.
+Avant publication, autoriser l’URL Auth `/auth/callback` sur le domaine réel. Après authentification, le rôle et l’état du compte déterminent la destination.
 
 Pour interrompre les nouvelles ventes, suspendre les trois offres dans `/admin/packs`. Pour revenir à l’ancienne interface, restaurer le frontend précédent **en conservant la migration, les commandes et les fonctions de droits** : les achats actifs continuent ainsi de fonctionner et les droits historiques restent inchangés. Ne pas supprimer les tables de commandes ni restaurer l’ancienne version de `has_subject_access`, ce qui retirerait des droits achetés. Toute suppression définitive nécessite un plan séparé de conservation et de remboursement.
 

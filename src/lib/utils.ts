@@ -1,7 +1,14 @@
 import { fromZonedTime, formatInTimeZone } from "date-fns-tz";
-import type { Data, Space, Role, TeachingAudience } from "./types";
+import type { Data, Space, Role, TeachingAudience, User } from "./types";
 export const rolePath = (r: Role) =>
   r === "teacher" ? "/prof" : r === "student" ? "/etudiant" : "/admin";
+export function accountHome(user: User | null) {
+  if (!user) return "/connexion";
+  if (user.status === "active") return rolePath(user.role);
+  if (user.status === "suspended" || user.status === "archived")
+    return "/compte-suspendu";
+  return "/admission";
+}
 export const roleLabel = (r: Role) =>
   ({ admin: "Administrateur", teacher: "Professeur", student: "Étudiant" })[r];
 export const initials = (s = "") =>
@@ -136,7 +143,19 @@ export function errorMessage(err: unknown): string {
     PACK_UNAVAILABLE: "Ce pack n’est plus disponible. Choisis un autre pack.",
     PAYMENT_REFERENCE_REQUIRED:
       "Indiquez la référence du règlement vérifié avant d’activer ce pack.",
+    INVALID_CURRICULUM: "Le niveau et la filière ne sont pas compatibles.",
+    INVALID_PERSONAL_INFO:
+      "Vérifiez vos informations personnelles et vos numéros de téléphone.",
+    REGISTRATION_EXISTS:
+      "Une demande d’inscription existe déjà pour ce compte.",
+    REJECTION_REASON_REQUIRED: "Indiquez le motif du refus.",
+    INCOMPATIBLE_CLASS:
+      "Cette classe ne correspond pas au niveau, à la filière ou aux matières demandées.",
+    WORKFLOW_CHANGED:
+      "Utilisez le nouveau parcours de demande, admission puis affectation.",
     CLASS_FULL: "Cette classe est complète. Choisissez une autre classe.",
+    CLASS_SUBJECT_ALREADY_ASSIGNED:
+      "Cette matière est déjà affectée à un professeur pour cette classe. Vérifiez votre sélection.",
     ACCESS_DENIED: "Cet accès a changé. Actualisez votre espace.",
     VERSION_CONFLICT:
       "Cette information a été modifiée. Actualisez avant de réessayer.",
@@ -158,8 +177,7 @@ export function errorMessage(err: unknown): string {
       "Une nouvelle version doit être demandée par votre professeur.",
     INVALID_SCORE:
       "La note doit être comprise entre zéro et le barème maximal.",
-    COURSE_INCOMPLETE:
-      "Ajoutez un titre et une vidéo valide avant de publier.",
+    COURSE_INCOMPLETE: "Ajoutez un titre et une vidéo valide avant de publier.",
     EXERCISE_REQUIRED:
       "Ajoutez au moins un exercice au cours avant de publier.",
     FEEDBACK_REQUIRED:
@@ -196,6 +214,9 @@ export const statusLabel: Record<string, string> = {
   active: "Actif",
   pending: "En attente",
   accepted: "Acceptée",
+  admitted: "Admis — En attente d’affectation",
+  partially_assigned: "Affectation partielle",
+  assigned: "Affectation complète",
   rejected: "Refusée",
   suspended: "Suspendu",
   archived: "Archivé",

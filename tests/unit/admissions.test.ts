@@ -91,6 +91,27 @@ describe("Admissions et inscriptions via les packs", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe("rejected");
   });
+  it("conserve la demande pédagogique et son état d’admission à côté d’un achat de pack", () => {
+    const data = fixture();
+    data.admission_requests = [
+      {
+        id: "application",
+        student_id: "smail",
+        requested_class_id: null,
+        level_id: "level",
+        status: "admitted",
+        created_at: "2026-11-25T00:00:00Z",
+      } as any,
+    ];
+    expect(
+      admissionInbox(data).find((row) => row.id === "application"),
+    ).toMatchObject({
+      kind: "application",
+      status: "admitted",
+      level_id: "level",
+      href: "/admin/inscriptions/application",
+    });
+  });
   it("affiche le niveau du pack et conserve la vraie classe pour les anciennes admissions", () => {
     const data = fixture();
     data.levels = [{ id: "level", label: "2ème année bac" } as any];

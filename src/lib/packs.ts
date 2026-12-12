@@ -83,14 +83,6 @@ export interface Catalog {
   has_more: boolean;
   checkout_mode: "administrative_review";
 }
-export const defaultOffers: PackOffer[] = [1, 2, 3].map((n, i) => ({
-  id: `pack-${n}`,
-  name: `Pack ${n}`,
-  subject_count: n,
-  total_price: [100, 180, 270][i],
-  currency: "MAD",
-  is_active: true,
-}));
 export interface Journey {
   track?: string;
   level?: string;
@@ -133,28 +125,14 @@ export function journeyURL(path: string, j: Journey) {
   });
   return path + (q.size ? `?${q}` : "");
 }
-export function rememberCheckout(url: string) {
-  localStorage.setItem("kf-checkout-return", url);
-}
-export function checkoutReturn(): string | null {
-  const raw = localStorage.getItem("kf-checkout-return");
-  if (!raw) return null;
-  try {
-    const url = new URL(raw, window.location.origin);
-    if (url.origin === window.location.origin && url.pathname === "/packs")
-      return url.pathname + url.search;
-  } catch {
-    /* ignore invalid storage */
-  }
-  return null;
-}
-export function checkoutJourney(): Journey | null {
-  const url = checkoutReturn();
-  if (!url) return null;
-  const journey = readJourney(new URL(url, window.location.origin).search);
+export function checkoutJourney(search: string): Journey | null {
+  const journey = readJourney(search);
   return journey.level && journey.pack && journey.subjects?.length
     ? journey
     : null;
+}
+export function pendingPackKey(studentId: string) {
+  return `kf-pending-pack:${studentId}`;
 }
 export function demoCatalog(j: Journey, offset = 0): Catalog {
   const d = readDemo();
@@ -304,7 +282,7 @@ export function demoCatalog(j: Journey, offset = 0): Catalog {
             position,
           }))
       : [],
-    packs: d.pack_offers || defaultOffers,
+    packs: d.pack_offers,
     level_id: level || null,
     subject_id: subject || null,
     course_id: course?.id || null,

@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { admissionInbox } from "../lib/admissions";
 import type { Role } from "../lib/types";
-import { rolePath, roleLabel, initials } from "../lib/utils";
+import { accountHome, rolePath, roleLabel, initials } from "../lib/utils";
 import { MoreData } from "../components/MoreData";
 import { useApp } from "./AppProvider";
 import { Logo, Loading, Notice, Button } from "../components/ui";
@@ -51,6 +51,7 @@ const navigation = {
   admin: [
     ["", "Vue d’ensemble", LayoutDashboard],
     ["/admissions", "Admissions", UserRoundCheck],
+    ["/affectations", "Affectations", School],
     ["/classes", "Classes", School],
     ["/etudiants", "Étudiants", GraduationCap],
     ["/professeurs", "Professeurs", Users],
@@ -90,10 +91,8 @@ export function Guard({ role }: { role?: Role }) {
         replace
       />
     );
-  if (!user) return <Navigate to="/connexion" replace />;
-  if (user.status === "suspended" || user.status === "archived")
-    return <Navigate to="/compte-suspendu" replace />;
-  if (user.status !== "active") return <Navigate to="/admission" replace />;
+  if (!user || user.status !== "active")
+    return <Navigate to={accountHome(user)} replace />;
   if (role && user.role !== role) return <Navigate to="/403" replace />;
   return <Outlet />;
 }

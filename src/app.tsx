@@ -3,7 +3,15 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AppProvider } from "./app/AppProvider";
 import { Guard, Layout } from "./app/Layout";
 import { Loading } from "./components/ui";
+const RegistrationDetail = namedRegistration("RegistrationDetail");
+const Assignments = namedRegistration("Assignments");
+function namedRegistration(name: "RegistrationDetail" | "Assignments") {
+  return lazy(() =>
+    import("./pages/RegistrationAdmin").then((m) => ({ default: m[name] })),
+  );
+}
 const Landing = lazy(() => import("./pages/Landing"));
+const Registration = lazy(() => import("./pages/Registration"));
 const Auth = lazy(() => import("./pages/Auth"));
 const PacksAdmin = lazy(() => import("./pages/PacksAdmin"));
 const named = <T extends Record<string, unknown>>(
@@ -87,14 +95,12 @@ export default function App() {
               />
               <Route path="/packs" element={<PacksPage />} />
             </Route>
-            {[
-              "connexion",
-              "inscription",
-              "mot-de-passe-oublie",
-              "nouveau-mot-de-passe",
-            ].map((p) => (
-              <Route key={p} path={`/${p}`} element={<Auth />} />
-            ))}
+            <Route path="/inscription" element={<Registration />} />
+            {["connexion", "mot-de-passe-oublie", "nouveau-mot-de-passe"].map(
+              (p) => (
+                <Route key={p} path={`/${p}`} element={<Auth />} />
+              ),
+            )}
             <Route path="/auth/callback" element={<AuthCallback />} />
             <Route path="/admission" element={<AccountState />} />
             <Route path="/compte-suspendu" element={<Suspended />} />
@@ -244,6 +250,11 @@ export default function App() {
                   <Route
                     path="/admin/integrations"
                     element={<Integrations />}
+                  />
+                  <Route path="/admin/affectations" element={<Assignments />} />
+                  <Route
+                    path="/admin/inscriptions/:id"
+                    element={<RegistrationDetail />}
                   />
                   <Route path="/admin/audit" element={<AuditLog />} />
                 </Route>

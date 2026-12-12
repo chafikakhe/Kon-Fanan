@@ -33,18 +33,25 @@ import {
 } from "../components/ui";
 import { Markdown } from "../components/RichText";
 import { CourseVideo, CourseBook } from "../components/CourseMedia";
+import { CourseRegistrationLink } from "../components/CourseRegistrationLink";
 import { supabase } from "../lib/supabase";
 import {
   journeyURL,
   readJourney,
-  rememberCheckout,
+  pendingPackKey,
   useCatalog,
   type Journey,
   type PackOrder,
 } from "../lib/packs";
-import { date, errorMessage, roleLabel, rolePath } from "../lib/utils";
-import { EnrollmentSteps } from "../components/EnrollmentStart";
+import { accountHome, date, errorMessage, roleLabel } from "../lib/utils";
+import { EnrollmentSteps } from "../components/EnrollmentSteps";
 import { TrackBadge } from "../components/TrackBadge";
+
+const packSteps = [
+  { label: "Pack", to: "/packs" },
+  { label: "Matières" },
+  { label: "Compte" },
+];
 
 export function DiscoveryLayout() {
   const { user, demo } = useApp(),
@@ -64,16 +71,7 @@ export function DiscoveryLayout() {
         <nav aria-label="Découverte">
           <Link to="/decouvrir">Les cours</Link>
           <Link to="/packs">Les packs</Link>
-          <ButtonLink
-            variant="secondary"
-            to={
-              user
-                ? user.status === "active"
-                  ? rolePath(user.role)
-                  : "/admission"
-                : "/inscription"
-            }
-          >
+          <ButtonLink variant="secondary" to={accountHome(user)}>
             {user ? "Mon espace" : "Se connecter"}
           </ButtonLink>
         </nav>
@@ -154,6 +152,7 @@ export function CatalogPage() {
         )}
       </nav>
       <PageHeader
+        action={course && <CourseRegistrationLink />}
         eyebrow="À TON RYTHME, SANS COMPTE POUR DÉCOUVRIR"
         title={
           id
@@ -461,7 +460,7 @@ export function PacksPage() {
     [failure, setFailure] = useState(""),
     [order, setOrder] = useState<PackOrder | null>(null),
     [checking, setChecking] = useState(false),
-    [switchAccount, setSwitchAccount] = useState(false);
+    [signupPath, setSignupPath] = useState("");
   const orderId = new URLSearchParams(location.search).get("order");
   const orderContext = useRef("");
   const subjectsSection = useRef<HTMLDivElement>(null);
@@ -559,13 +558,10 @@ export function PacksPage() {
         key: j.key || crypto.randomUUID(),
       },
       url = journeyURL("/packs", checkout);
-    rememberCheckout(url);
-    if (user && user.role !== "student") {
-      setSwitchAccount(true);
-      return;
-    }
-    if (!user) {
-      navigate("/inscription?etape=compte");
+    if (user?.role !== "student") {
+      const path = journeyURL("/inscription", checkout);
+      if (user) setSignupPath(path);
+      else navigate(path);
       return;
     }
     setBusy(true);
@@ -579,7 +575,7 @@ export function PacksPage() {
         p_course_id: context.course || null,
         p_exercise_id: context.exercise || null,
       });
-      localStorage.removeItem("kf-checkout-return");
+      localStorage.removeItem(pendingPackKey(user.id));
       setOrder(result);
       navigate(url + `&order=${result.id}`, { replace: true });
     } catch (e) {
@@ -591,7 +587,7 @@ export function PacksPage() {
   }
   return (
     <div className="pack-enrollment">
-      {!order && <EnrollmentSteps step={offer ? 2 : 1} />}
+      {!order && <EnrollmentSteps steps={packSteps} current={offer ? 1 : 0} />}
       <PageHeader
         eyebrow="TES MATIÈRES, TON CHOIX"
         title={
@@ -971,11 +967,11 @@ export function PacksPage() {
           )}
         </>
       )}
-      {switchAccount && user && user.role !== "student" && (
+      {signupPath && user && user.role !== "student" && (
         <Modal
           title="Continuer avec un compte étudiant"
           onClose={() => {
-            if (!busy) setSwitchAccount(false);
+            if (!busy) setSignupPath("");
           }}
         >
           <p>
@@ -983,13 +979,13 @@ export function PacksPage() {
             Pour inscrire un élève, continue avec un compte étudiant.
           </p>
           <p>
-            Tu seras déconnecté de ce compte. Ton pack et tes matières resteront
-            sélectionnés.
+            L’inscription reprend les matières sélectionnées. Avec un compte
+            existant, la connexion ouvre ton espace personnel.
           </p>
           {failure && <Notice tone="error">{failure}</Notice>}
           <div className="stack">
             {[
-              ["Créer un compte étudiant", "/inscription?etape=compte"],
+              ["Créer un compte étudiant", signupPath],
               ["Se connecter à un compte étudiant", "/connexion"],
             ].map(([label, path], index) => (
               <Button
@@ -1001,7 +997,7 @@ export function PacksPage() {
                   setFailure("");
                   try {
                     await logout("local");
-                    setSwitchAccount(false);
+                    setSignupPath("");
                     navigate(path);
                   } catch (error) {
                     setFailure(errorMessage(error));
@@ -1017,7 +1013,7 @@ export function PacksPage() {
             <Button
               variant="ghost"
               disabled={busy}
-              onClick={() => setSwitchAccount(false)}
+              onClick={() => setSignupPath("")}
             >
               Rester sur ce compte
             </Button>
@@ -1031,6 +1027,7 @@ export function StudentPacks({ compact = false }: { compact?: boolean }) {
   const { data, user, hasMore, loadMore } = useApp();
   const orders = data.pack_orders.filter((o) => o.student_id === user?.id),
     active = orders.filter((o) => o.status === "active");
+  if (compact && !orders.length) return null;
   return (
     <Panel
       title={compact ? "Mes packs et matières" : "Mes packs"}

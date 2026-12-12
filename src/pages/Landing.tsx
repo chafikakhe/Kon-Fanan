@@ -100,7 +100,7 @@ export default function Landing() {
             { label: copy.nav.team, icon: "user", section: "apropos" },
             { label: copy.nav.courses, icon: "book", section: "matieres" },
             { label: copy.nav.packs, icon: "layers", link: "/packs" },
-            { label: copy.nav.signIn, icon: "arrow", link: "/inscription" },
+            { label: copy.nav.signIn, icon: "arrow", link: "/connexion" },
           ]}
         >
           <div className="island-language">
@@ -143,7 +143,7 @@ export default function Landing() {
                 <br />
                 {copy.hero.support}
               </p>
-              <ButtonLink to="/packs" className="hero-start">
+              <ButtonLink to="/inscription" className="hero-start">
                 {copy.hero.start} <ArrowRight size={18} aria-hidden="true" />
               </ButtonLink>
             </div>
@@ -378,7 +378,7 @@ export default function Landing() {
           {
             group: "library",
             label: copy.nav.signIn,
-            link: "/inscription",
+            link: "/connexion",
             lang: frenchLabelLanguage,
           },
           ...(demoEnabled

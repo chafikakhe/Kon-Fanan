@@ -21,6 +21,12 @@ import { supabase, passwordVerificationAuth } from "../lib/supabase";
 import { PasswordField } from "../components/PasswordField";
 import { changeAccountPassword } from "../lib/passwords";
 const notificationLabels: Record<string, string> = {
+  registration_pending: "Une nouvelle demande d’inscription",
+  registration_admitted:
+    "Ton admission est validée, ton affectation est en préparation",
+  registration_assigned: "Ton affectation est confirmée",
+  registration_partially_assigned: "Ton affectation a été mise à jour",
+  registration_rejected: "Une réponse à ta demande d’inscription",
   pack_active: "Ton pack est actif",
   pack_rejected: "Une réponse à ta demande de pack",
   pack_revoked: "Un pack a été révoqué",
@@ -49,7 +55,7 @@ export function Notifications() {
       (n) => n.recipient_id === user!.id && (tab === "Toutes" || !n.read_at),
     )
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  function target(type: string, id: string) {
+  function target(type: string, id: string, notificationType: string) {
     const base = rolePath(user!.role);
     return (
       (
@@ -59,7 +65,12 @@ export function Notifications() {
           meeting: `${base}/seances/${id}`,
           competition: `${base}/competitions/${id}`,
           announcement: `${base}/annonces`,
-          admission: "/admission",
+          admission:
+            user!.role === "admin"
+              ? notificationType.startsWith("registration_")
+                ? `/admin/inscriptions/${id}`
+                : `/admin/admissions/${id}`
+              : "/admission",
           pack_order: "/etudiant/packs",
         } as Record<string, string>
       )[type] || base
@@ -101,7 +112,7 @@ export function Notifications() {
           <Link
             className={`notification-row ${n.read_at ? "read" : ""}`}
             key={n.id}
-            to={target(n.target_type, n.target_id)}
+            to={target(n.target_type, n.target_id, n.type)}
             onClick={() =>
               void mutate("mark_notification_read", { p_id: n.id }).catch((e) =>
                 setError(e.message),

@@ -941,6 +941,16 @@ export function demoMutate(d: Data, u: User, name: string, p: Params): unknown {
         s.teacher_id === v.p_teacher_id &&
         s.class_subject_id === v.p_class_subject_id,
     );
+    const active = v.p_active ?? true;
+    if (
+      active &&
+      !s?.is_active &&
+      d.teaching_spaces.some(
+        (space) =>
+          space.class_subject_id === v.p_class_subject_id && space.is_active,
+      )
+    )
+      throw Error("CLASS_SUBJECT_ALREADY_ASSIGNED");
     if (!s) {
       s = {
         id: uid(),
@@ -950,7 +960,7 @@ export function demoMutate(d: Data, u: User, name: string, p: Params): unknown {
       };
       d.teaching_spaces.push(s);
     }
-    s.is_active = v.p_active ?? true;
+    s.is_active = active;
     return s;
   }
   if (name === "save_reference") {

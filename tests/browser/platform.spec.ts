@@ -105,6 +105,65 @@ test("toutes les pages restent accessibles sans débordement aux 5 largeurs dema
   }
   expect(errors).toEqual([]);
 });
+test("une matière affectée disparaît des choix des autres professeurs et redevient disponible après retrait", async ({
+  page,
+}) => {
+  await login(page, "admin");
+  await page.goto(`/admin/classes/${id(50)}`);
+  await page.getByRole("tab", { name: "Matières et professeurs" }).click();
+  await page.getByRole("button", { name: "Affecter un professeur" }).click();
+  const modal = page.getByRole("dialog");
+  await expect(
+    modal.getByRole("checkbox", { name: "Mathématiques" }),
+  ).toHaveCount(0);
+  await modal
+    .getByRole("combobox", { name: /^Professeur/ })
+    .selectOption(id(2));
+  await modal.getByRole("checkbox", { name: "Français" }).check();
+  await modal
+    .getByRole("button", { name: /Confirmer les affectations/ })
+    .click();
+  await expect(modal).toHaveCount(0);
+
+  await page.goto(`/admin/professeurs/${id(3)}`);
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  const classes = modal.getByLabel("Ajouter une classe");
+  await expect(classes.locator(`option[value="${id(51)}"]`)).toHaveCount(0);
+  await classes.selectOption(id(50));
+  await expect(modal.getByRole("checkbox", { name: "Français" })).toHaveCount(
+    0,
+  );
+  await expect(
+    modal.getByRole("checkbox", { name: "Physique-chimie" }),
+  ).toBeVisible();
+  await modal.getByRole("button", { name: "Annuler" }).click();
+
+  await page.goto(`/admin/classes/${id(50)}`);
+  await page.getByRole("tab", { name: "Matières et professeurs" }).click();
+  await page
+    .locator(".inner-card")
+    .filter({ has: page.getByRole("heading", { name: "Français" }) })
+    .getByRole("button", { name: "Retirer" })
+    .click();
+  await modal.getByRole("button", { name: "Retirer l’affectation" }).click();
+  await expect(modal).toHaveCount(0);
+  await page.getByRole("button", { name: "Affecter un professeur" }).click();
+  await modal
+    .getByRole("combobox", { name: /^Professeur/ })
+    .selectOption(id(3));
+  await modal.getByRole("checkbox", { name: "Français" }).check();
+  await modal
+    .getByRole("button", { name: /Confirmer les affectations/ })
+    .click();
+  await expect(modal).toHaveCount(0);
+  await expect(
+    page
+      .locator(".inner-card")
+      .filter({ has: page.getByRole("heading", { name: "Français" }) })
+      .getByRole("link", { name: /Nadia Berrada/ }),
+  ).toBeVisible();
+});
+
 test("admission avec matière explicite, puis révocation", async ({ page }) => {
   await login(page, "admin");
   await page.goto(`/admin/admissions/${id(100)}`);

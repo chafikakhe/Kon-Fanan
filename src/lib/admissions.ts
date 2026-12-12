@@ -3,12 +3,18 @@ import type { Data } from "./types";
 export interface AdmissionInboxItem {
   id: string;
   student_id: string;
-  kind: "class" | "pack" | "registration";
-  status: "pending" | "accepted" | "rejected";
+  kind: "class" | "pack" | "registration" | "application";
+  status:
+    | "pending"
+    | "accepted"
+    | "rejected"
+    | "admitted"
+    | "partially_assigned"
+    | "assigned";
   source_status: string;
   created_at: string;
   level_id?: string;
-  requested_class_id?: string;
+  requested_class_id?: string | null;
   label: string;
   href: string;
 }
@@ -21,6 +27,7 @@ export function admissionInbox(data: Data): AdmissionInboxItem[] {
       (a) =>
         a.status !== "withdrawn" &&
         !(
+          !a.level_id &&
           a.status === "pending" &&
           data.pack_orders.some(
             (order) =>
@@ -33,15 +40,18 @@ export function admissionInbox(data: Data): AdmissionInboxItem[] {
     .map((a) => ({
       id: a.id,
       student_id: a.student_id,
-      kind: "class",
+      kind: a.level_id ? "application" : "class",
       status: a.status as AdmissionInboxItem["status"],
       source_status: a.status,
       created_at: a.created_at,
-      level_id: data.classes.find((c) => c.id === a.requested_class_id)
-        ?.level_id,
+      level_id:
+        a.level_id ||
+        data.classes.find((c) => c.id === a.requested_class_id)?.level_id,
       requested_class_id: a.requested_class_id,
-      label: "Admission à une classe",
-      href: `/admin/admissions/${a.id}`,
+      label: a.level_id ? "Demande d’inscription" : "Admission à une classe",
+      href: a.level_id
+        ? `/admin/inscriptions/${a.id}`
+        : `/admin/admissions/${a.id}`,
     }));
   for (const order of data.pack_orders) {
     rows.push({
