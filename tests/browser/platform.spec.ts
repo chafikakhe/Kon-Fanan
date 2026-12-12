@@ -307,6 +307,8 @@ test("création de classe et publication complète cours/exercice", async ({
   await page
     .getByRole("link", { name: "Ajouter un exercice", exact: true })
     .click();
+  await expect(page.getByText(/Le cours est en brouillon/)).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /Publier/ })).toHaveCount(0);
   await page.getByLabel("Titre", { exact: true }).fill("Exercice de recette");
   await page
     .getByLabel("Consigne", { exact: true })

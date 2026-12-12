@@ -1193,6 +1193,12 @@ export function CourseEditor() {
         </Panel>
         <aside className="stack">
           <Panel title="Prêt à transmettre ?">
+            {saved?.status === "draft" && (
+              <p className="muted">
+                Cliquez sur « Publier le cours » pour l’ouvrir aux étudiants des
+                groupes destinataires.
+              </p>
+            )}
             <div className="publication-checklist">
               {[
                 [!!title.trim(), "Un titre clair"],
@@ -1210,7 +1216,7 @@ export function CourseEditor() {
                 !saved ||
                 groups.ids.length !== audienceIds(saved).length ||
                 groups.ids.some((id) => !audienceIds(saved).includes(id)) ||
-                !title ||
+                !title.trim() ||
                 !normalized ||
                 !exercises.length
               }
@@ -1353,6 +1359,13 @@ export function ExerciseEditor() {
         back={`/prof/cours/${course.id}`}
       />
       <Panel>
+        {course.status === "draft" && (
+          <Notice>
+            Le cours est en brouillon. Après avoir enregistré l’exercice,
+            cliquez sur « Publier le cours » pour le rendre visible aux
+            étudiants avec ses exercices.
+          </Notice>
+        )}
         <AsyncForm
           onSubmit={async (f) => {
             const fd = new FormData(f);
@@ -1368,7 +1381,13 @@ export function ExerciseEditor() {
               difficulty: fd.get("difficulty"),
               due_at: fd.get("due") ? localToISO(String(fd.get("due"))) : null,
               allow_late: fd.get("late") === "on",
-              status: fd.get("publish") === "on" ? "published" : "draft",
+              status: (
+                course.status === "draft"
+                  ? current?.status === "published"
+                  : fd.get("publish") === "on"
+              )
+                ? "published"
+                : "draft",
               position: current?.position ?? 1,
             };
             let target = current;
@@ -1538,14 +1557,16 @@ export function ExerciseEditor() {
                 />
                 Autoriser les remises en retard
               </label>
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  name="publish"
-                  defaultChecked={e?.status === "published"}
-                />
-                Publier avec le cours
-              </label>
+              {course.status !== "draft" && (
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    name="publish"
+                    defaultChecked={e?.status === "published"}
+                  />
+                  Publier l’exercice
+                </label>
+              )}
               <Notice>
                 Après réception d’une copie, l’énoncé et le barème sont
                 protégés.
